@@ -3126,6 +3126,7 @@ html:has(.sheet.open) .chat-fab,html:has(.dlg-bg) .chat-fab,body.chat-on .chat-f
   <div class="field" style="margin-top:16px"><span class="lbl">O anotá una parte</span>
     <div class="seg pb-dir" role="group"><button type="button" data-pbdir="in">Me dio</button><button type="button" data-pbdir="out">Le di</button></div></div>
   <div class="field"><label for="pbAmount">Cuánto</label><input class="input" id="pbAmount" inputmode="decimal" placeholder="0" autocomplete="off"></div>
+  <div class="field" id="pbAccF" hidden><span class="lbl">¿De qué cuenta salió o a cuál entró?</span><div class="chips" id="pbAccs"></div></div>
   <div class="field"><label for="pbNote">Nota (opcional)</label><input class="input" id="pbNote" placeholder="Ej: me devolvió una parte" autocomplete="off"></div>
   <p class="fx-hint" id="pbHint"></p>
   <div class="err" id="pbErr"></div>
@@ -3349,7 +3350,7 @@ const LANG = (() => { try { const l = localStorage.getItem("receater.lang"); if 
   const ls2 = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "es"]);
   const first = ls2.find(x => /^(es|en)\b/i.test(x)); return first && /^en\b/i.test(first) ? "en" : first ? "es" : "en"; })();
 function setLang(l){ try { localStorage.setItem("receater.lang", l); } catch {} location.reload(); }
-const BUILD = "2026-11-24.1500";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
+const BUILD = "2026-12-01.1420";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
 (function paintChecks(){
   const run = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.includes("✓") && !(n.parentElement && (n.parentElement.classList.contains("ck") || /^(SCRIPT|STYLE|TEXTAREA|OPTION|TITLE)$/.test(n.parentElement.tagName))) ? 1 : 3 });
     const list = []; while (w.nextNode()) list.push(w.currentNode);
@@ -5581,17 +5582,17 @@ function balances(){
   });
   return Object.values(b).filter(x => Math.abs(x.ARS) > 0.5 || Math.abs(x.USD) > 0.005);
 }
-function loanRepay(inc, amt, note){
+function loanRepay(inc, amt, note, viaSettle){
   data.expenses.push({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()), source: "manual", amount: round2(amt), currency: inc.currency,
     category: "devolucion", date: `${toLocalInput(new Date())}T${toTime(new Date())}`, note: note || `Le devolví a ${inc.loanFrom}`,
-    repaysId: inc.id, method: "transfer", cardId: null, installments: 1, items: [], split: null, loan: false });
+    repaysId: inc.id, method: "transfer", cardId: null, installments: 1, items: [], split: null, loan: false, ...(viaSettle ? { viaSettle: true } : {}) });
 }
 function settleWith(x, cur){
   x.refs.filter(r => !cur || r.cur === cur).forEach(r => {
     if (r.t === "split"){ r.p.paid = true; delete r.p.paidAmt; }
     else if (r.t === "paidBy"){ r.e.paidBy.settled = true; delete r.e.paidBy.paidAmt; }
     else if (r.t === "fix") setFixSharePaid(r.f, r.k, r.p.name, true);
-    else if (r.t === "loan"){ const l = loanLeft(r.i); if (l > 0.004) loanRepay(r.i, l, `Saldado con ${r.i.loanFrom}`); }
+    else if (r.t === "loan"){ const l = loanLeft(r.i); if (l > 0.004) loanRepay(r.i, l, `Saldado con ${r.i.loanFrom}`, true); }
     else if (r.t === "settle") r.s.closed = true;
   });
 }
@@ -5606,7 +5607,7 @@ function applyPersonPay(x, cur, dir, amt, note){
     if (r.t === "split"){ if (all){ r.p.paid = true; delete r.p.paidAmt; } else r.p.paidAmt = round2((r.p.paidAmt || 0) + take); }
     else if (r.t === "paidBy"){ if (all){ r.e.paidBy.settled = true; delete r.e.paidBy.paidAmt; } else r.e.paidBy.paidAmt = round2((r.e.paidBy.paidAmt || 0) + take); }
     else if (r.t === "fix"){ if (!all) return; setFixSharePaid(r.f, r.k, r.p.name, true); }
-    else if (r.t === "loan") loanRepay(r.i, take, note);
+    else if (r.t === "loan") loanRepay(r.i, take, note, true);
     else if (r.t === "settle"){ if (all) r.s.closed = true; else r.s.amount = round2(r.s.amount - take); }
     left = round2(left - take);
   });
@@ -5726,7 +5727,16 @@ function openPersonBal(name, cur){
   $("pbBg").classList.add("open"); $("pbSheet").classList.add("open");
 }
 function closePersonBal(){ $("pbBg").classList.remove("open"); $("pbSheet").classList.remove("open"); pb = null; }
+let pbAcc = null;
+function renderPbAcc(){
+  const accs = data.accounts || [], f = $("pbAccF"), box = $("pbAccs"); f.hidden = !accs.length || pb.cur !== "ARS"; box.innerHTML = ""; if (f.hidden) return;
+  if (!pbAcc || !accById(pbAcc)) pbAcc = mainAccId();
+  accs.forEach(a => { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", String(pbAcc === a.id));
+    if (a.color){ const t = document.createElement("span"); t.className = "card-tag"; t.style.background = a.color; b.append(t); }
+    b.append(a.name); b.onclick = () => { pbAcc = a.id; renderPbAcc(); }; box.append(b); });
+}
 function renderPersonBal(){
+  try { renderPbAcc(); } catch {}
   const { x, v } = pbBal(), cur = pb.cur;
   $("pbTitle").textContent = pb.name;
   $("pbSum").innerHTML = "";
@@ -5759,7 +5769,7 @@ function renderPersonBal(){
       ab.onclick = () => { const left = round2(Math.abs(r.v));
         miniDialog(`<p><b>¿Cuánto ${pr.kind === "lend" ? `te adelantó ${pb.name}` : `le adelantás a ${pb.name}`}?</b></p><p class="fx-hint" style="margin:0 0 8px">Se descuenta de las últimas cuotas, así termina antes. Quedan ${money(left, cur)}.</p><input class="input" inputmode="decimal" autocomplete="off" placeholder="Ej: ${fmtARS.format(planNext(pr) ? planNext(pr).owed : left)}"><p id="pbaErr" style="color:#C0392B;margin:6px 0 0;font-size:14px"></p>`,
           b2 => { const v2 = parseAmount(b2.querySelector("input").value); if (!(v2 > 0) || v2 > left + 0.005){ b2.querySelector("#pbaErr").textContent = `Poné un monto entre $ 1 y ${money(left, cur)}.`; return false; }
-            planAdvance(pr, v2); (data.settles ||= []).push({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), name: pb.name, currency: cur, amount: round2(v2), dir: pr.kind === "lend" ? "in" : "out", date: `${toLocalInput(new Date())}T${toTime(new Date())}`, closed: true, log: true, all: false, note: "Adelanto de cuotas" });
+            planAdvance(pr, v2); (data.settles ||= []).push({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), name: pb.name, currency: cur, amount: round2(v2), dir: pr.kind === "lend" ? "in" : "out", date: `${toLocalInput(new Date())}T${toTime(new Date())}`, closed: true, log: true, all: false, accountId: pbAcc || null, note: "Adelanto de cuotas" });
             persist(); render(); renderPersonBal(); }, "Adelantar"); };
       li.append(t, a, ab); }
     else li.append(t, a);
@@ -5823,7 +5833,7 @@ function pbRecord(amt){
   const toSettle = round2(Math.min(amt, owedBefore)), extra = round2(amt - toSettle);
   const id = () => crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
   if (toSettle > 0.004 && x){
-    (data.settles ||= []).push({ id: id(), name: pb.name, currency: cur, amount: toSettle, dir: pb.dir, date: now, note, closed: true, log: true, all: Math.abs(toSettle - owedBefore) < 0.005 });
+    (data.settles ||= []).push({ id: id(), name: pb.name, currency: cur, amount: toSettle, dir: pb.dir, date: now, note, closed: true, log: true, all: Math.abs(toSettle - owedBefore) < 0.005, accountId: pbAcc || null });
     if (Math.abs(toSettle - owedBefore) < 0.005) settleWith(x, cur);   // cubre todo: quedan a mano
     else {
       const rest = applyPersonPay(x, cur, pb.dir, toSettle, note);
@@ -5834,9 +5844,9 @@ function pbRecord(amt){
     if (pb.dir === "in"){
       const [cy, cm] = periodOf(new Date());
       data.incomes.push({ id: id(), type: "income", amount: extra, currency: cur, category: "prestamo", date: now,
-        note: note || `De ${pb.name}`, loanFrom: pb.name, dueDate: toLocalInput(payDate(cy, cm+1)) });
+        note: note || `De ${pb.name}`, accountId: pbAcc || null, loanFrom: pb.name, dueDate: toLocalInput(payDate(cy, cm+1)) });
     } else {
-      data.expenses.push({ id: id(), source: "manual", amount: extra, currency: cur, category: "prestamo", date: now, note: note || `Le presté a ${pb.name}`,
+      data.expenses.push({ id: id(), source: "manual", amount: extra, currency: cur, category: "prestamo", date: now, note: note || `Le presté a ${pb.name}`, accountId: pbAcc || null,
         split: { people: [{ name: pb.name, share: extra, paid: false }] }, loan: true, method: "transfer", cardId: null, installments: 1, items: [] });
     }
   }
@@ -5852,7 +5862,7 @@ $("pbAll").onclick = async () => {
   const { x, v } = pbBal();
   if (!x || !await uiConfirm(v > 0 ? `¿${pb.name} te pagó ${money(v, pb.cur)} y quedan a mano?` : `¿Le pagaste ${money(-v, pb.cur)} a ${pb.name} y quedan a mano?`)) return;
   settleWith(x, pb.cur);
-  (data.settles ||= []).push({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), name: pb.name, currency: pb.cur, amount: round2(Math.abs(v)), dir: v > 0 ? "in" : "out", date: `${toLocalInput(new Date())}T${toTime(new Date())}`, closed: true, log: true, all: true });
+  (data.settles ||= []).push({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), name: pb.name, currency: pb.cur, amount: round2(Math.abs(v)), dir: v > 0 ? "in" : "out", date: `${toLocalInput(new Date())}T${toTime(new Date())}`, closed: true, log: true, all: true, accountId: pbAcc || null });
   persist(); feedRecy(); render(); closePersonBal();
 };
 $("pbCancel").onclick = closePersonBal; $("pbBg").onclick = closePersonBal;
@@ -7975,6 +7985,8 @@ function offerSetup(){
 /* Botón de ayuda (?) del header: volver a ver el recorrido o configurar la app */
 /* ===== Novedades (patch notes). REGLA: cada actualización suma una entrada arriba de todo (es + en). ===== */
 const NEWS = [
+  { v: "1.21", d: "2026-12-01", t: { es: "Deudas: de qué cuenta", en: "Debts: which account" }, i: [
+    { es: "Cuando le pagás o te paga alguien, elegís de qué cuenta salió o a cuál entró la plata.", en: "When you pay someone or they pay you, pick which account the money came from or went to." } ] },
   { v: "1.20", d: "2026-11-24", t: { es: "Tickets más rápidos", en: "Faster receipts" }, i: [
     { es: "Leer la foto de un ticket es más rápido: si Google tarda, Recy prueba con otro modelo en vez de esperar, y te va contando cómo va.", en: "Reading a receipt photo is faster: if Google is slow, Recy tries another model instead of waiting, and tells you how it's going." } ] },
   { v: "1.19", d: "2026-11-12", t: { es: "Lo de hoy, siempre", en: "Today, always" }, i: [
@@ -10023,7 +10035,7 @@ function accRate(a){
 function accFlows(){
   // por cuenta y día: total, y la lista con la hora en que se cargó cada cosa (para el día del "tengo $X")
   const f = {}; const add = (id, d, v, at) => { if (!id) return; const k = id + "|" + d; (f[k] = f[k] || { sum: 0, its: [] }); f[k].sum += v; f[k].its.push([at || 0, v]); };
-  data.expenses.forEach(e => { if (isIncome(e) || e.adjust || e.currency !== "ARS" || e.paidBy || (e.method === "card" && cardById(e.cardId))) return; add(accIdOf(e), e.date.slice(0, 10), -e.amount, e.at); });
+  data.expenses.forEach(e => { if (isIncome(e) || e.adjust || e.viaSettle || e.currency !== "ARS" || e.paidBy || (e.method === "card" && cardById(e.cardId))) return; add(accIdOf(e), e.date.slice(0, 10), -e.amount, e.at); });
   // Tarjetas: si cargaste el pago, sale de tu cuenta lo que pagaste (pesos + lo que te costaron los dólares), cuando lo cargaste.
   // Si no lo cargaste: lo que ya venció se toma como pagado ese día; lo de hoy o después queda "por pagar" (no sale todavía de la cuenta)
   const payAcc = cid => { const c = cardById(cid); return c && c.payFrom && accById(c.payFrom) ? c.payFrom : mainAccId(); };
@@ -10036,7 +10048,7 @@ function accFlows(){
   data.incomes.forEach(e => { if (e.currency !== "ARS" || e.adjust) return; add(accIdOf(e), e.date.slice(0, 10), e.amount, e.at); });
   data.accMoves.forEach(m => { add(m.from, m.date, -m.amount, m.at); add(m.to, m.date, m.amount, m.at); });
   // lo que te pagaron (o pagaste) de una deuda entra o sale de tu cuenta principal
-  (data.settles || []).forEach(x => { if (x.log && x.currency === "ARS") add(mainAccId(), x.date.slice(0, 10), x.dir === "in" ? x.amount : -x.amount, x.at); });
+  (data.settles || []).forEach(x => { if (x.log && x.currency === "ARS") add(x.accountId && accById(x.accountId) ? x.accountId : mainAccId(), x.date.slice(0, 10), x.dir === "in" ? x.amount : -x.amount, x.at); });
   return f;
 }
 /* Saldo de hoy y lo que rindió, desde el último "tengo $X" */
@@ -12095,6 +12107,7 @@ Es un ticket largo, ya casi.	Long receipt, almost there.
 Google está lento, pruebo de nuevo…	Google is slow, trying again…
 Lo miro con más cuidado…	Looking more carefully…
 No pude leer nada en la foto. Probá con más luz o más cerca.	I couldn't read anything in the photo. Try with more light or closer.
+¿De qué cuenta salió o a cuál entró?	Which account did it come from or go to?
 Tema	Theme
 Automático	Automatic
 Claro	Light
