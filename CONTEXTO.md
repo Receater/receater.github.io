@@ -505,3 +505,4 @@ Receater es una app web (PWA, un solo `index.html`) para anotar gastos, ingresos
 - aiNorm: acomoda respuestas de Gemini (lista, objeto anidado, números como texto) antes de aiApply. Foto de ticket a 1400 px.
 - Ticket: si Gemini responde vacío, reintenta con modelos no-lite y sin thinking mínimo; si sigue vacío muestra error "empty".
 - Cuentas con personas: chips #pbAccs (pbAcc, default principal); settles log y préstamos extra guardan accountId; accFlows lo usa. loanRepay desde un settle marca viaSettle para no contar dos veces.
+- Movimiento "Le pagaste a X" (settle log): al tocarlo abre un diálogo para cambiar la cuenta (accountId); muestra la cuenta en el subtítulo.

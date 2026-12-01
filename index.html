@@ -3350,7 +3350,7 @@ const LANG = (() => { try { const l = localStorage.getItem("receater.lang"); if 
   const ls2 = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "es"]);
   const first = ls2.find(x => /^(es|en)\b/i.test(x)); return first && /^en\b/i.test(first) ? "en" : first ? "es" : "en"; })();
 function setLang(l){ try { localStorage.setItem("receater.lang", l); } catch {} location.reload(); }
-const BUILD = "2026-12-01.1420";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
+const BUILD = "2026-12-01.1425";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
 (function paintChecks(){
   const run = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.includes("✓") && !(n.parentElement && (n.parentElement.classList.contains("ck") || /^(SCRIPT|STYLE|TEXTAREA|OPTION|TITLE)$/.test(n.parentElement.tagName))) ? 1 : 3 });
     const list = []; while (w.nextNode()) list.push(w.currentNode);
@@ -4577,12 +4577,22 @@ function renderSettleLog(x){
   const dot = document.createElement("span"); dot.className = "dot"; dot.style.background = "#1E7A50";
   const mid = document.createElement("div"); const cat = document.createElement("div"); cat.className = "cat";
   cat.textContent = x.dir === "in" ? `${x.name} te pagó` : `Le pagaste a ${x.name}`;
-  const sub = document.createElement("div"); sub.className = "sub"; sub.textContent = [x.date.slice(11, 16), x.all ? (x.dir === "in" ? "Te pagó toda la deuda" : "Saldaste toda la deuda") : "Pago a cuenta de la deuda", x.note].filter(Boolean).join("  ");
+  const sub = document.createElement("div"); sub.className = "sub"; sub.textContent = [x.date.slice(11, 16), x.all ? (x.dir === "in" ? "Te pagó toda la deuda" : "Saldaste toda la deuda") : "Pago a cuenta de la deuda", x.currency === "ARS" && (data.accounts || []).length ? (accById(x.accountId) || accById(mainAccId()) || {}).name : "", x.note].filter(Boolean).join("  ");
   mid.append(cat, sub);
   const amt = document.createElement("div"); amt.className = "amt" + (x.dir === "in" ? " is-inc" : ""); amt.textContent = (x.dir === "in" ? "+ " : "− ") + money(x.amount, x.currency);
   amt.append(stampEl(x.all ? "SALDADO" : "A CUENTA", "ok"));
   b.append(dot, mid, amt);
-  b.onclick = () => { try { openPersonBal(x.name); } catch {} };
+  // Tocar: cambiar de qué cuenta salió (o a cuál entró) la plata
+  b.onclick = () => {
+    if (x.currency !== "ARS" || !(data.accounts || []).length){ try { openPersonBal(x.name); } catch {} return; }
+    let sel = accById(x.accountId) ? x.accountId : mainAccId();
+    miniDialog(`<p><b>${x.dir === "in" ? "¿A qué cuenta entró la plata?" : "¿De qué cuenta salió la plata?"}</b></p><div class="chips" id="slAccs"></div><p style="margin:12px 0 0"><button type="button" class="btn ghost" id="slPerson" style="width:100%">Ver la cuenta con ${esc(x.name)}</button></p>`,
+      () => { x.accountId = sel; persist(); render(); }, "Guardar");
+    const box = $("slAccs"); const draw = () => { box.innerHTML = ""; data.accounts.forEach(a => { const c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.setAttribute("aria-pressed", String(sel === a.id));
+      if (a.color){ const t = document.createElement("span"); t.className = "card-tag"; t.style.background = a.color; c.append(t); }
+      c.append(a.name); c.onclick = () => { sel = a.id; draw(); }; box.append(c); }); }; draw();
+    $("slPerson").onclick = () => { document.querySelector(".dlg-bg")?.remove(); try { openPersonBal(x.name); } catch {} };
+  };
   return b;
 }
 function stampEl(text, cls){ const s = document.createElement("span"); s.className = "stamp " + cls; s.textContent = text; return s; }
@@ -7986,7 +7996,7 @@ function offerSetup(){
 /* ===== Novedades (patch notes). REGLA: cada actualización suma una entrada arriba de todo (es + en). ===== */
 const NEWS = [
   { v: "1.21", d: "2026-12-01", t: { es: "Deudas: de qué cuenta", en: "Debts: which account" }, i: [
-    { es: "Cuando le pagás o te paga alguien, elegís de qué cuenta salió o a cuál entró la plata.", en: "When you pay someone or they pay you, pick which account the money came from or went to." } ] },
+    { es: "Cuando le pagás o te paga alguien, elegís de qué cuenta salió o a cuál entró la plata. Si ya lo anotaste, tocá el movimiento en la lista y cambiala.", en: "When you pay someone or they pay you, pick which account the money came from or went to." } ] },
   { v: "1.20", d: "2026-11-24", t: { es: "Tickets más rápidos", en: "Faster receipts" }, i: [
     { es: "Leer la foto de un ticket es más rápido: si Google tarda, Recy prueba con otro modelo en vez de esperar, y te va contando cómo va.", en: "Reading a receipt photo is faster: if Google is slow, Recy tries another model instead of waiting, and tells you how it's going." } ] },
   { v: "1.19", d: "2026-11-12", t: { es: "Lo de hoy, siempre", en: "Today, always" }, i: [
@@ -12108,6 +12118,8 @@ Google está lento, pruebo de nuevo…	Google is slow, trying again…
 Lo miro con más cuidado…	Looking more carefully…
 No pude leer nada en la foto. Probá con más luz o más cerca.	I couldn't read anything in the photo. Try with more light or closer.
 ¿De qué cuenta salió o a cuál entró?	Which account did it come from or go to?
+¿A qué cuenta entró la plata?	Which account did the money go to?
+¿De qué cuenta salió la plata?	Which account did the money come from?
 Tema	Theme
 Automático	Automatic
 Claro	Light
@@ -12372,6 +12384,7 @@ const I18N_EN_P = [
   [/^Hoy te quedan (.+)$/, "Left for today: $1"],
   [/^Hoy te pasaste por (.+)$/, "Today you went over by $1"],
   [/^Hoy con tarjeta: (.+), se paga el mes que viene$/, "Today by card: $1, paid next month"],
+  [/^Ver la cuenta con (.+)$/, "See balance with $1"],
   [/^Le vas a pagar a (.+)$/, "You'll pay $1"],
   [/^en cuotas, la primera (.+) el (.+)$/, "in installments, the first $1 on $2"],
   [/^(.+): te pasaste del tope por (.+)$/, "$1: over the limit by $2"],
