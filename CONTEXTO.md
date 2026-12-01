@@ -512,3 +512,4 @@ Receater es una app web (PWA, un solo `index.html`) para anotar gastos, ingresos
 - spentToday excluye devoluciones/préstamos/cuotas a personas (repaysId, viaSettle, paidBy, loan).
 - Ajustes → "Cambios de Claude" (#claudeBtn): claudeBridge.check(true) y muestra qué pasó (sin Drive, error, nada).
 - Buzón: limpia comillas tipográficas/espacios raros antes de JSON.parse y deja en el log los bloques que no pudo leer (texto crudo).
+- monthExpenses excluye repaysId/viaSettle (devolver préstamos no es gasto). entries(): pago de tarjeta adelantado sin compras ese día que coincide (±2%) con el próximo resumen impago → esas compras pasan a la fecha del pago (x.early).

@@ -3359,7 +3359,7 @@ const LANG = (() => { try { const l = localStorage.getItem("receater.lang"); if 
   const ls2 = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "es"]);
   const first = ls2.find(x => /^(es|en)\b/i.test(x)); return first && /^en\b/i.test(first) ? "en" : first ? "es" : "en"; })();
 function setLang(l){ try { localStorage.setItem("receater.lang", l); } catch {} location.reload(); }
-const BUILD = "2026-12-01.1620";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
+const BUILD = "2026-12-01.1650";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
 (function paintChecks(){
   const run = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.includes("✓") && !(n.parentElement && (n.parentElement.classList.contains("ck") || /^(SCRIPT|STYLE|TEXTAREA|OPTION|TITLE)$/.test(n.parentElement.tagName))) ? 1 : 3 });
     const list = []; while (w.nextNode()) list.push(w.currentNode);
@@ -3844,6 +3844,17 @@ function entries(){
       });
     return extra;
   };
+  // Pago adelantado: si pagaste la tarjeta antes del vencimiento (y ese día no vence nada), y lo que pagaste coincide
+  // con el próximo resumen que todavía no pagaste, esas compras se pagaron ese día (no cuentan dos veces)
+  data.cardPayments.forEach(p => {
+    if (out.some(x => x.cardId === p.cardId && !x.payId && x.date.slice(0,10) === p.date)) return;
+    const later = [...new Set(out.filter(x => x.cardId === p.cardId && !x.payId && !x.stmtKey && x.currency === "ARS" && x.date.slice(0,10) > p.date).map(x => x.date.slice(0,10)))].sort()
+      .filter(d => !data.cardPayments.some(q => q.cardId === p.cardId && q.date === d));
+    const d2 = later[0]; if (!d2) return;
+    const xs = out.filter(x => x.cardId === p.cardId && !x.payId && !x.stmtKey && x.date.slice(0,10) === d2);
+    const tot = xs.filter(x => x.currency === "ARS").reduce((t, x) => t + x.amount, 0);
+    if (tot > 0 && Math.abs(tot - (p.amount || 0)) <= Math.max(1, tot * 0.02)) xs.forEach(x => { x.date = p.date + x.date.slice(10); x.early = true; });
+  });
   // Tarjetas abiertas: lo que pagaste de más que las compras va a intereses
   data.cardPayments.forEach(p => {
     const d = p.date;
@@ -4349,7 +4360,7 @@ function render(){
 
   const inThisMonth = e => inPeriod(e, viewYear, viewMonth);
   const inMonth = [...data.expenses, ...data.incomes].filter(inThisMonth).sort((a,b) => b.date.localeCompare(a.date));
-  const tot = (arr, cur, f = eff) => arr.filter(e => e.currency === cur).reduce((s,e) => s + f(e), 0);
+  const tot = (arr, cur, f = eff) => arr.filter(e => e.currency === cur && !e.repaysId && !e.viaSettle).reduce((s,e) => s + f(e), 0);   // devolver préstamos no es gasto
   const exps = inMonth.filter(e => !isIncome(e)), incs = inMonth.filter(isIncome);
   const allEnts = entries(), ents = allEnts.filter(inThisMonth);
   const spentA = tot(ents,"ARS"), spentU = tot(ents,"USD"), incA = tot(incs,"ARS"), incU = tot(incs,"USD");
@@ -4428,12 +4439,16 @@ function render(){
   const repayScreen = isCurrentPeriod(viewYear, viewMonth) ? toRepayARS(viewYear, viewMonth) : 0;
   if (repayScreen > 0) screen.push(`A devolver ${fmtARS.format(repayScreen)}`);
   const balS = balances();
-  const owedScreen = balS.filter(x => x.ARS > 0).reduce((a,x) => a + x.ARS, 0), oweScreen = balS.filter(x => x.ARS < 0).reduce((a,x) => a - x.ARS, 0);
-  if (owedScreen > 0.5) screen.push(`Te deben ${fmtARS.format(owedScreen)}`);
-  // lo que debés en cuotas que todavía no empezaron no va como deuda de ahora: va aparte, con la próxima cuota
+  // lo que debés en cuotas que todavía no empezaron no va como deuda de ahora (se ve en Cuentas con amigos)
   const planOwe = planRefs().filter(r => r.kind !== "lend" && r.cur === "ARS").map(r => ({ r, left: planCuotas(r).filter(c => c.owed > 0.004) })).filter(o => o.left.length);
-  const planLeft = round2(planOwe.reduce((a, o) => a + o.left.reduce((b, c) => b + c.owed, 0), 0)), oweNow = round2(Math.max(0, oweScreen - planLeft));
-  if (oweNow > 0.5) screen.push(`Debés ${fmtARS.format(oweNow)}`);
+  const planBy = {}; planOwe.forEach(o => { const k = o.r.name.toLowerCase(); planBy[k] = round2((planBy[k] || 0) + o.left.reduce((b, c) => b + c.owed, 0)); });
+  // Cada persona por separado: si Sil te debe una cosa y vos le debés cuotas futuras, lo que te debe hoy se ve como "Te deben"
+  const nowBy = balS.map(x => round2(x.ARS + (planBy[x.name.toLowerCase()] || 0)));
+  const owedScreen = nowBy.filter(v => v > 0).reduce((a, v) => a + v, 0), oweNow = nowBy.filter(v => v < 0).reduce((a, v) => a - v, 0);
+  if (owedScreen > 0.5) screen.push(`Te deben ${fmtARS.format(owedScreen)}`);
+  // "A devolver" ya muestra los préstamos de este mes: "Debés" solo si hay algo más
+  const oweOther = round2(oweNow - repayScreen);
+  if (oweOther > 0.5) screen.push(`Debés ${fmtARS.format(oweOther)}`);
 
   if (boardReal && bIncA > 0){
     // Con las cuentas al día: también se descuenta lo que tenés que devolver
@@ -7843,7 +7858,8 @@ $("paySave").onclick = () => {
 
 /* ---------- Resumen ---------- */
 let tab = "list", dashCur = "ARS";
-const monthExpenses = (y,m,cur) => entries().filter(e => inPeriod(e,y,m) && (!cur || e.currency===cur));
+// Devolver un préstamo no es gasto: lo prestado no contó como ingreso y lo que compraste con eso ya está cargado
+const monthExpenses = (y,m,cur) => entries().filter(e => inPeriod(e,y,m) && (!cur || e.currency===cur) && !e.repaysId && !e.viaSettle);
 const sum = arr => arr.reduce((s,e) => s + eff(e), 0);
 /* El mes anterior "hasta el mismo día": si estás mirando el mes actual, se corta en la misma cantidad de días, para comparar parejo */
 function prevExpensesFair(y, m, cur){
@@ -8022,6 +8038,9 @@ function offerSetup(){
 /* Botón de ayuda (?) del header: volver a ver el recorrido o configurar la app */
 /* ===== Novedades (patch notes). REGLA: cada actualización suma una entrada arriba de todo (es + en). ===== */
 const NEWS = [
+  { v: "1.24", d: "2026-12-01", t: { es: "Auditoría de cuentas", en: "Accounts audit" }, i: [
+    { es: "Devolver plata que te prestaron ya no suma en \"Gastaste\".", en: "Paying back a loan no longer counts in \"You spent\"." },
+    { es: "Si pagás la tarjeta antes de que venza, esas compras quedan pagadas ese día y no se cuentan otra vez.", en: "If you pay a card before it's due, those purchases count as paid that day and aren't counted twice." } ] },
   { v: "1.23b", d: "2026-12-01", t: { es: "Arreglo del por día", en: "Per-day fix" }, i: [
     { es: "Devolver plata o pagar una cuota a alguien ya no cuenta como gasto del día.", en: "Paying back money or a debt installment no longer counts as daily spending." } ] },
   { v: "1.23", d: "2026-12-01", t: { es: "Claude puede proponerte cambios", en: "Claude can suggest changes" }, i: [
