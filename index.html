@@ -2514,6 +2514,13 @@ html:has(.sheet.open) .chat-fab,html:has(.dlg-bg) .chat-fab,body.chat-on .chat-f
 :root[data-theme="dark"] #scene[data-scene] svg{opacity:1}
 @media (min-width:1100px){:root[data-theme="dark"] .brand{outline:0 !important}}
 
+.claude-dlg{max-width:440px}
+.claude-dlg .cl-kick{font:600 12px/1 var(--mono,monospace);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.claude-dlg .cl-intro{margin:0 0 12px}
+.claude-dlg .cl-list{display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow:auto}
+.claude-dlg .cl-item{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px dashed var(--line,#ccc);border-radius:10px;cursor:pointer}
+.claude-dlg .cl-item input{margin-top:3px;width:18px;height:18px;flex:none}
+.claude-dlg .cl-item small{display:block;color:var(--muted);margin-top:2px}
 </style>
 </head>
 <body>
@@ -3351,7 +3358,7 @@ const LANG = (() => { try { const l = localStorage.getItem("receater.lang"); if 
   const ls2 = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "es"]);
   const first = ls2.find(x => /^(es|en)\b/i.test(x)); return first && /^en\b/i.test(first) ? "en" : first ? "es" : "en"; })();
 function setLang(l){ try { localStorage.setItem("receater.lang", l); } catch {} location.reload(); }
-const BUILD = "2026-12-01.1545";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
+const BUILD = "2026-12-01.1630";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
 (function paintChecks(){
   const run = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.includes("✓") && !(n.parentElement && (n.parentElement.classList.contains("ck") || /^(SCRIPT|STYLE|TEXTAREA|OPTION|TITLE)$/.test(n.parentElement.tagName))) ? 1 : 3 });
     const list = []; while (w.nextNode()) list.push(w.currentNode);
@@ -5854,13 +5861,14 @@ function pbHint(){
 }
 document.querySelectorAll("[data-pbdir]").forEach(b => b.onclick = () => { pb.dir = b.dataset.pbdir; renderPersonBal(); });
 $("pbAmount").addEventListener("input", () => pb && pbHint());
-function pbRecord(amt){
-  const { x, v } = pbBal(), cur = pb.cur, now = `${toLocalInput(new Date())}T${toTime(new Date())}`, note = $("pbNote").value.trim();
+function pbRecord(amt, o = {}){
+  const { x, v } = pbBal(), cur = pb.cur, now = o.date || `${toLocalInput(new Date())}T${toTime(new Date())}`, note = (o.note ?? $("pbNote").value).trim();
+  const pAcc = o.acc !== undefined ? o.acc : ($("pbOld").checked ? "__none__" : (pbAcc || null));
   const owedBefore = round2(pb.dir === "in" ? Math.max(0, v) : Math.max(0, -v));
   const toSettle = round2(Math.min(amt, owedBefore)), extra = round2(amt - toSettle);
   const id = () => crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
   if (toSettle > 0.004 && x){
-    (data.settles ||= []).push({ id: id(), name: pb.name, currency: cur, amount: toSettle, dir: pb.dir, date: now, note, closed: true, log: true, all: Math.abs(toSettle - owedBefore) < 0.005, accountId: $("pbOld").checked ? "__none__" : (pbAcc || null) });
+    (data.settles ||= []).push({ id: id(), name: pb.name, currency: cur, amount: toSettle, dir: pb.dir, date: now, note, closed: true, log: true, all: Math.abs(toSettle - owedBefore) < 0.005, accountId: pAcc });
     if (Math.abs(toSettle - owedBefore) < 0.005) settleWith(x, cur);   // cubre todo: quedan a mano
     else {
       const rest = applyPersonPay(x, cur, pb.dir, toSettle, note);
@@ -5871,13 +5879,14 @@ function pbRecord(amt){
     if (pb.dir === "in"){
       const [cy, cm] = periodOf(new Date());
       data.incomes.push({ id: id(), type: "income", amount: extra, currency: cur, category: "prestamo", date: now,
-        note: note || `De ${pb.name}`, accountId: pbAcc || null, loanFrom: pb.name, dueDate: toLocalInput(payDate(cy, cm+1)) });
+        note: note || `De ${pb.name}`, accountId: pAcc === "__none__" ? null : pAcc, loanFrom: pb.name, dueDate: toLocalInput(payDate(cy, cm+1)) });
     } else {
-      data.expenses.push({ id: id(), source: "manual", amount: extra, currency: cur, category: "prestamo", date: now, note: note || `Le presté a ${pb.name}`, accountId: pbAcc || null,
+      data.expenses.push({ id: id(), source: "manual", amount: extra, currency: cur, category: "prestamo", date: now, note: note || `Le presté a ${pb.name}`, accountId: pAcc === "__none__" ? null : pAcc,
         split: { people: [{ name: pb.name, share: extra, paid: false }] }, loan: true, method: "transfer", cardId: null, installments: 1, items: [] });
     }
   }
   rememberPerson(pb.name);
+  if (o.quiet) return;
   persist(); feedRecy(); render();
 }
 $("pbSave").onclick = () => {
@@ -8012,6 +8021,8 @@ function offerSetup(){
 /* Botón de ayuda (?) del header: volver a ver el recorrido o configurar la app */
 /* ===== Novedades (patch notes). REGLA: cada actualización suma una entrada arriba de todo (es + en). ===== */
 const NEWS = [
+  { v: "1.23", d: "2026-12-01", t: { es: "Claude puede proponerte cambios", en: "Claude can suggest changes" }, i: [
+    { es: "Si le pedís algo a Claude (por ejemplo \"marcá lo de Sil como pagado\"), te deja la propuesta y la ves acá para aplicar o descartar. Nada cambia sin que aceptes.", en: "If you ask Claude for something, it leaves a proposal you can apply or discard here. Nothing changes until you accept." } ] },
   { v: "1.22", d: "2026-12-01", t: { es: "Deudas viejas", en: "Old debts" }, i: [
     { es: "Si saldaste algo hace tiempo y nunca lo anotaste, marcá \"Ya estaba pagado de antes\": queda saldado sin tocar tus cuentas de ahora.", en: "If you paid something long ago and never logged it, turn on \"Already paid before\": it's settled without touching your current accounts." },
     { es: "Un pago suelto a alguien va primero a lo que ya venció, no a las cuotas que vienen.", en: "A one-off payment goes first to what's already due, not to upcoming installments." } ] },
@@ -11104,6 +11115,206 @@ const USER_KEY = "receater.user";
 const LINKED_KEY = "receater.linked";          // este navegador ya está vinculado a un Drive
 const PRELOGIN_KEY = "receater.localAntesDeEntrar"; // copia de lo local antes de traer el Drive
 
+
+/* ===== Claude ↔ Receater: buzón en Drive =====
+   La app crea en tu Drive la carpeta "Receater/for-claude" con un README y un Google Doc "receater-inbox (Claude writes here)".
+   Claude escribe propuestas ahí (con su conexión de Google Docs); la app las lee, te las muestra y solo aplica lo que aceptás.
+   Después deja el resultado en "receater-claude-log.md" para que Claude vea qué se aplicó. */
+const CLAUDE_README_V = 1;
+const CLAUDE_README = `# Receater ↔ Claude
+You are helping the person with **Receater**, their expense app. These files live in their Google Drive, folder "Receater/for-claude". The app keeps them up to date.
+
+## How to read
+- The person's data is **receater-data.json** (in Drive). Read it before answering money questions; don't ask them to paste anything. Amounts are in their currency (ARS by default); expenses[], incomes[], fixed[], accounts[] (anchor = known balance at a date), cards[], settles[] (payments with people).
+- **receater-claude-log.md** (this folder) says what happened with your last proposals: ✓ applied, ✗ failed (with why), – skipped by the person. Read it first when the person comes back, and fix anything marked ✗.
+
+## How to send changes (only when the person wants them)
+The app can't read your chat. Append your proposal to the end of the Google Doc **"receater-inbox (Claude writes here)"** in this folder with the **Google Docs** tool (insertText at the end). Never edit or delete other text in it. Plain text, one block per proposal:
+<<<RECEATER
+{ ...JSON... }
+RECEATER>>>
+The app reads the document every couple of minutes while it's open, shows each change with Accept/Skip, and empties the document. Nothing changes until the person accepts.
+
+Proposal JSON: {"receater":1,"id":"unique-id","texto":"short intro in Spanish for the person","actions":[ ... ]}
+Every action has "tipo", "cambio" (short title in Spanish, shown to the person) and "porque" (why). Types:
+- {"tipo":"saldar_persona","nombre":"Sil","monto":11400,"direccion":"le_di" (you paid them) | "me_dio" (they paid you),"cuenta":"account name" | "ninguna" (already paid long ago: doesn't move money),"nota":"optional","fecha":"YYYY-MM-DDTHH:MM optional"}
+- {"tipo":"agregar_gasto","monto":1234,"moneda":"ARS","categoria":"category id or name","fecha":"YYYY-MM-DDTHH:MM","nota":"…","medio":"debit"|"cash"|"transfer"|"card","cuenta":"account name (debit/transfer)","tarjeta":"card name (card)"}
+- {"tipo":"agregar_ingreso","monto":1234,"moneda":"ARS","fecha":"…","nota":"…","cuenta":"account name"}
+- {"tipo":"editar_gasto","id":"expense id","actual":"its current note or amount, to double-check", …any of: "monto","nota","categoria","fecha","cuenta","medio","tarjeta"}
+- {"tipo":"editar_ingreso","id":"income id","actual":"…", …any of: "monto","nota","fecha","cuenta"}
+- {"tipo":"borrar_gasto","id":"…","actual":"…"} / {"tipo":"borrar_ingreso","id":"…","actual":"…"}
+- {"tipo":"fijo_monto","nombre":"fixed name (or "id")","monto":73500,"desde":"YYYY-MM" (from that month on) | "solo":"YYYY-MM" (only that month)}
+- {"tipo":"saldo_cuenta","cuenta":"Naranja X","saldo":1786203.5}  (what the account really has today)
+- {"tipo":"tasa_cuenta","cuenta":"Mercado Pago","tna":18.9}
+- {"tipo":"cuenta_pago_persona","id":"settles[] id","cuenta":"account name" | "ninguna"}
+After writing, tell the person: "Listo, abrí Receater y vas a ver los cambios para aceptar."`;
+
+const claudeBridge = (() => {
+  const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+  let ids = null, timer = null, busy = false, api = null;
+  const DOC = "application/vnd.google-apps.document", FOLDER = "application/vnd.google-apps.folder";
+  async function find(name, mime, parent){
+    const q = encodeURIComponent(`name='${name}' and trashed=false` + (mime ? ` and mimeType='${mime}'` : "") + (parent ? ` and '${parent}' in parents` : ""));
+    const j = await (await api(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`)).json(); return j.files && j.files[0] ? j.files[0].id : null;
+  }
+  async function create(meta, body, type){
+    const b = "rcb" + Date.now();
+    const r = await api("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${b}` },
+      body: `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${type}; charset=UTF-8\r\n\r\n${body}\r\n--${b}--` });
+    return (await r.json()).id;
+  }
+  const put = (id, body, type) => api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, { method: "PATCH", headers: { "Content-Type": `${type}; charset=UTF-8` }, body });
+  const INBOX_HEAD = "RECEATER INBOX. Claude appends proposals below this line (see receater-for-claude-README.md). Receater reads them and empties this document.";
+  async function ensure(){
+    if (ids) return ids;
+    try { ids = JSON.parse(ls.get("receater.claudeIds") || "null"); } catch {}
+    if (ids && ids.inbox) return ids;
+    const root = await find("Receater", FOLDER) || await create({ name: "Receater", mimeType: FOLDER }, "", "text/plain");
+    const fc = await find("for-claude", FOLDER, root) || await create({ name: "for-claude", mimeType: FOLDER, parents: [root] }, "", "text/plain");
+    const inbox = await find("receater-inbox (Claude writes here)", DOC, fc) || await create({ name: "receater-inbox (Claude writes here)", mimeType: DOC, parents: [fc] }, INBOX_HEAD, "text/plain");
+    const readme = await find("receater-for-claude-README.md", null, fc) || await create({ name: "receater-for-claude-README.md", parents: [fc] }, CLAUDE_README, "text/markdown");
+    const log = await find("receater-claude-log.md", null, fc) || await create({ name: "receater-claude-log.md", parents: [fc] }, "# Receater: lo que pasó con las propuestas de Claude\n", "text/markdown");
+    ids = { root, fc, inbox, readme, log }; ls.set("receater.claudeIds", JSON.stringify(ids)); ls.set("receater.claudeReadmeV", String(CLAUDE_README_V));
+    return ids;
+  }
+  async function check(){
+    if (busy || !api || document.hidden) return; busy = true;
+    try {
+      await ensure();
+      if (ls.get("receater.claudeReadmeV") !== String(CLAUDE_README_V)){ await put(ids.readme, CLAUDE_README, "text/markdown"); ls.set("receater.claudeReadmeV", String(CLAUDE_README_V)); }
+      let txt;
+      try { txt = await (await api(`https://www.googleapis.com/drive/v3/files/${ids.inbox}/export?mimeType=text/plain`)).text(); }
+      catch (e){ if (/404/.test(e.message)){ ls.set("receater.claudeIds", ""); ids = null; } throw e; }
+      const blocks = [...txt.matchAll(/<<<\s*RECEATER([\s\S]*?)RECEATER\s*>>>/g)].map(m => m[1].trim());
+      if (blocks.length){
+        const got = [];
+        blocks.forEach(b => { try { const p = JSON.parse(b.replace(/[“”]/g, '"')); if (p && Array.isArray(p.actions)) got.push(p); } catch {} });
+        // Lo vaciamos (dejamos los bloques que todavía no se cerraron, por si Claude está escribiendo)
+        const rest = txt.replace(/<<<\s*RECEATER[\s\S]*?RECEATER\s*>>>/g, "").replace(INBOX_HEAD, "").trim();
+        await put(ids.inbox, INBOX_HEAD + (rest && /<<<\s*RECEATER/.test(rest) ? "\n" + rest.slice(rest.indexOf("<<<")) : ""), "text/plain");
+        if (got.length){ data.claudeInbox = [...(data.claudeInbox || []).filter(p => !got.some(g => g.id && g.id === p.id)), ...got]; persist(); }
+      }
+    } catch {}
+    busy = false;
+    if ((data.claudeInbox || []).length) showInbox();
+  }
+  async function writeLog(lines){
+    if (!api || !ids) return;
+    try {
+      const old = await (await api(`https://www.googleapis.com/drive/v3/files/${ids.log}?alt=media`)).text();
+      const head = "# Receater: lo que pasó con las propuestas de Claude\n";
+      const body = (old.replace(head, "") + "\n" + lines.join("\n")).trim().split("\n").slice(-150).join("\n");
+      await put(ids.log, head + "\n" + body + "\n", "text/markdown");
+    } catch {}
+  }
+  function start(apiFn){ api = apiFn; clearInterval(timer); check(); timer = setInterval(check, 120000); document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); }); }
+  return { start, check, writeLog, ids: () => ids };
+})();
+
+/* Aplicar una acción de Claude. Devuelve un texto de error o "" si salió bien */
+function claudeAccount(name){
+  if (name == null || name === "") return undefined;
+  if (/^(ninguna|none)$/i.test(name)) return "__none__";
+  const a = (data.accounts || []).find(x => x.id === name || x.name.toLowerCase() === String(name).toLowerCase());
+  if (!a) throw `No encontré la cuenta "${name}".`;
+  return a.id;
+}
+function claudeCat(c, income){
+  if (!c) return income ? "otro_ing" : "otros";
+  const all = income ? (typeof incomeCats === "function" ? incomeCats() : []) : (typeof allCats === "function" ? allCats() : []);
+  const hit = all.find(x => x.id === c || (x.name || "").toLowerCase() === String(c).toLowerCase());
+  return hit ? hit.id : c;
+}
+function claudeApply(a){
+  const nid = () => crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
+  const amt = v => { const n = typeof v === "number" ? v : parseFloat(String(v).replace(/[^\d.,-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")); if (!(n > 0)) throw "El monto no es válido."; return round2(n); };
+  const card = n => { const c = (data.cards || []).find(x => x.id === n || x.name.toLowerCase() === String(n).toLowerCase()); if (!c) throw `No encontré la tarjeta "${n}".`; return c.id; };
+  const check = (x, kind) => { if (!x) throw `No encontré ese ${kind} (puede que ya lo hayas borrado).`;
+    if (a.actual != null && !String(x.note || "").toLowerCase().includes(String(a.actual).toLowerCase()) && !String(x.amount).includes(String(a.actual).replace(/[^\d.]/g, ""))) throw `El ${kind} cambió desde que Claude lo leyó ("${x.note || x.amount}").`; };
+  switch (a.tipo){
+    case "saldar_persona": {
+      const dir = /me_?dio|in/i.test(a.direccion) ? "in" : "out", acc = claudeAccount(a.cuenta);
+      pb = { name: a.nombre, cur: a.moneda || "ARS", dir };
+      if (!balances().some(b => b.name.toLowerCase() === String(a.nombre).toLowerCase())) throw `No tenés cuentas abiertas con ${a.nombre}.`;
+      pbRecord(amt(a.monto), { note: a.nota || "", acc: acc === undefined ? mainAccId() : acc, date: a.fecha, quiet: true }); return "";
+    }
+    case "agregar_gasto": {
+      const medio = a.medio || (a.tarjeta ? "card" : "debit"), cardId = medio === "card" ? card(a.tarjeta) : null, acc = claudeAccount(a.cuenta);
+      data.expenses.push({ id: nid(), source: "claude", amount: amt(a.monto), currency: a.moneda || "ARS", category: claudeCat(a.categoria), date: a.fecha || nowLocal(), note: a.nota || "",
+        split: null, loan: false, repaysId: null, paidBy: null, method: medio, cardId, installments: 1, paidInstallments: 0, accountId: acc && acc !== "__none__" ? acc : null, items: [], at: Date.now() }); return "";
+    }
+    case "agregar_ingreso": {
+      const acc = claudeAccount(a.cuenta);
+      data.incomes.push({ id: nid(), type: "income", amount: amt(a.monto), currency: a.moneda || "ARS", category: claudeCat(a.categoria, true), date: a.fecha || nowLocal(), note: a.nota || "", accountId: acc && acc !== "__none__" ? acc : null, at: Date.now() }); return "";
+    }
+    case "editar_gasto": case "editar_ingreso": {
+      const inc = a.tipo === "editar_ingreso", x = (inc ? data.incomes : data.expenses).find(e => e.id === a.id); check(x, inc ? "ingreso" : "gasto");
+      if (a.monto != null) x.amount = amt(a.monto);
+      if (a.nota != null) x.note = a.nota;
+      if (a.fecha) x.date = a.fecha;
+      if (a.categoria) x.category = claudeCat(a.categoria, inc);
+      if (a.cuenta != null){ const acc = claudeAccount(a.cuenta); x.accountId = acc === "__none__" ? null : acc; }
+      if (!inc && a.medio){ x.method = a.medio; if (a.medio !== "card") x.cardId = null; }
+      if (!inc && a.tarjeta){ x.method = "card"; x.cardId = card(a.tarjeta); }
+      return "";
+    }
+    case "borrar_gasto": case "borrar_ingreso": {
+      const inc = a.tipo === "borrar_ingreso", list = inc ? data.incomes : data.expenses, x = list.find(e => e.id === a.id); check(x, inc ? "ingreso" : "gasto");
+      list.splice(list.indexOf(x), 1); return "";
+    }
+    case "fijo_monto": {
+      const f = (data.fixed || []).find(x => x.id === a.id || x.name.toLowerCase() === String(a.nombre || "").toLowerCase()); if (!f) throw `No encontré el fijo "${a.nombre || a.id}".`;
+      const v = amt(a.monto);
+      if (a.solo){ (f.monthAmounts ||= {})[a.solo] = v; }
+      else { const from = a.desde || toLocalInput(new Date()).slice(0, 7); f.history = (f.history || []).filter(h => h.from !== from); f.history.push({ from, amount: v }); f.history.sort((p, q) => p.from.localeCompare(q.from)); f.amount = v; }
+      return "";
+    }
+    case "saldo_cuenta": {
+      const id = claudeAccount(a.cuenta), acc = accById(id); if (!acc) throw "Falta la cuenta.";
+      const v = typeof a.saldo === "number" ? a.saldo : parseFloat(String(a.saldo).replace(/\./g, "").replace(",", "."));
+      if (!isFinite(v)) throw "El saldo no es válido.";
+      acc.anchor = { amount: round2(v), date: toLocalInput(new Date()), at: Date.now() }; return "";
+    }
+    case "tasa_cuenta": {
+      const acc = accById(claudeAccount(a.cuenta)); if (!acc) throw "Falta la cuenta.";
+      const v = parseFloat(String(a.tna).replace(",", ".")); if (!(v >= 0)) throw "La tasa no es válida."; acc.tna = v; return "";
+    }
+    case "cuenta_pago_persona": {
+      const x = (data.settles || []).find(s2 => s2.id === a.id); if (!x) throw "No encontré ese pago.";
+      x.accountId = claudeAccount(a.cuenta) || mainAccId(); return "";
+    }
+    case "nota": return "";
+    default: throw `No sé hacer "${a.tipo}" todavía.`;
+  }
+}
+
+let claudeShowing = false;
+function showInbox(){
+  const list = data.claudeInbox || []; if (!list.length || claudeShowing) return;
+  const p = list[0]; claudeShowing = true;
+  const bg = document.createElement("div"); bg.className = "dlg-bg"; const box = document.createElement("div"); box.className = "dlg claude-dlg";
+  const acts = p.actions.filter(a => a.tipo !== "nota");
+  box.innerHTML = `<p class="cl-kick">Claude te propone</p><p class="cl-intro">${esc(p.texto || "Unos cambios en tus datos.")}</p>
+    <div class="cl-list">${acts.map((a, i) => `<label class="cl-item"><input type="checkbox" data-i="${i}" checked><span><b>${esc(a.cambio || a.tipo)}</b>${a.porque ? `<small>${esc(a.porque)}</small>` : ""}</span></label>`).join("")}</div>
+    <div class="dlg-acts" style="margin-top:14px"><button type="button" class="btn ghost" data-k="later">Después</button><button type="button" class="btn ghost" data-k="skip">Descartar</button><button type="button" class="btn primary" data-k="ok">Aplicar</button></div>`;
+  bg.append(box); document.body.append(bg);
+  const close = () => { bg.remove(); claudeShowing = false; };
+  box.querySelector('[data-k="later"]').onclick = close;
+  const finish = lines => { data.claudeInbox = (data.claudeInbox || []).filter(x => x !== p); persist(); render(); close();
+    claudeBridge.writeLog([`## ${nowLocal().replace("T", " ")} · ${p.id || "propuesta"}`, ...lines]); if ((data.claudeInbox || []).length) setTimeout(showInbox, 400); };
+  box.querySelector('[data-k="skip"]').onclick = () => finish(acts.map(a => `- – ${a.cambio || a.tipo} (descartado)`));
+  box.querySelector('[data-k="ok"]').onclick = () => {
+    const on = new Set([...box.querySelectorAll("input[data-i]:checked")].map(c => +c.dataset.i)), lines = [], bad = [];
+    acts.forEach((a, i) => {
+      if (!on.has(i)){ lines.push(`- – ${a.cambio || a.tipo} (lo saltó)`); return; }
+      try { claudeApply(a); lines.push(`- ✓ ${a.cambio || a.tipo}`); }
+      catch (e){ const m = typeof e === "string" ? e : (e && e.message) || "error"; bad.push(`${a.cambio || a.tipo}: ${m}`); lines.push(`- ✗ ${a.cambio || a.tipo}: ${m}`); }
+    });
+    finish(lines);
+    if (bad.length) uiDialog({ msg: `No pude aplicar ${bad.length === 1 ? "esto" : "estas cosas"}:\n${bad.join("\n")}\n\nClaude lo va a ver la próxima vez que le preguntes.`, ok: "Entendido" });
+  };
+}
+
 window.cloud = (() => {
   let token = null, fileId = null, ready = false, timer = null, busy = false, needsRefresh = false, refreshing = false, lastLoginErr = null, connT = null;
   const btn = $("syncBtn");
@@ -11194,7 +11405,7 @@ window.cloud = (() => {
     try {
       loadUser();
       fileId = await findFile();
-      if (!fileId){ fileId = await createFile(); ready = true; ls.set(LINKED_KEY, "1"); status("En tu Drive ✓", "ok"); return; }
+      if (!fileId){ fileId = await createFile(); ready = true; ls.set(LINKED_KEY, "1"); status("En tu Drive ✓", "ok"); try { claudeBridge.start(api); } catch {} return; }
       const remote = await (await api(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`)).json();
       ready = true;
       const rT = remote && remote.updatedAt || 0, lT = data.updatedAt || 0;
@@ -11211,6 +11422,7 @@ window.cloud = (() => {
         store.save(remote, true); location.reload(); return;   // trae lo de Drive si es más nuevo
       }
       if (lT > rT) await upload(); else status("En tu Drive ✓", "ok");
+      try { claudeBridge.start(api); } catch {}
     } catch (e) { status(e.message === "expired" ? "Se renueva al tocar" : "Sin sincronizar", e.message === "expired" ? "ok" : "warn"); }
   }
   async function connect(){
@@ -12144,6 +12356,11 @@ Corrección del monto	Amount correction
 Ya estaba pagado de antes	Already paid before
 No lo descuenta de tus cuentas de ahora	Doesn't take it from your current accounts
 Ya estaba pagado	Already paid
+Claude te propone	Claude suggests
+Unos cambios en tus datos.	A few changes to your data.
+Después	Later
+Descartar	Discard
+Aplicar	Apply
 Tema	Theme
 Automático	Automatic
 Claro	Light
