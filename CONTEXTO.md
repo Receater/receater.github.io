@@ -513,3 +513,4 @@ Receater es una app web (PWA, un solo `index.html`) para anotar gastos, ingresos
 - Ajustes → "Cambios de Claude" (#claudeBtn): claudeBridge.check(true) y muestra qué pasó (sin Drive, error, nada).
 - Buzón: limpia comillas tipográficas/espacios raros antes de JSON.parse y deja en el log los bloques que no pudo leer (texto crudo).
 - monthExpenses excluye repaysId/viaSettle (devolver préstamos no es gasto). entries(): pago de tarjeta adelantado sin compras ese día que coincide (±2%) con el próximo resumen impago → esas compras pasan a la fecha del pago (x.early).
+- Ajustes: íconos (.hico) inyectados por JS en cada fila; grupo "Claude" arriba con #claudeBtn y badge. Aviso flotante #claudePill cuando hay propuestas. Buzón: marcador nuevo <<<RCT … RCT>>> (README v2; acepta RECEATER también) para que versiones viejas abiertas no lo vacíen; guarda las propuestas antes de vaciar el doc.
