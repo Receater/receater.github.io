@@ -3366,7 +3366,7 @@ const LANG = (() => { try { const l = localStorage.getItem("receater.lang"); if 
   const ls2 = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "es"]);
   const first = ls2.find(x => /^(es|en)\b/i.test(x)); return first && /^en\b/i.test(first) ? "en" : first ? "es" : "en"; })();
 function setLang(l){ try { localStorage.setItem("receater.lang", l); } catch {} location.reload(); }
-const BUILD = "2026-12-03.2320";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
+const BUILD = "2026-12-03.2330";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
 (function paintChecks(){
   const run = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.includes("✓") && !(n.parentElement && (n.parentElement.classList.contains("ck") || /^(SCRIPT|STYLE|TEXTAREA|OPTION|TITLE)$/.test(n.parentElement.tagName))) ? 1 : 3 });
     const list = []; while (w.nextNode()) list.push(w.currentNode);
@@ -3707,10 +3707,16 @@ function fixUsdRate(){
   const q = typeof quotes !== "undefined" && quotes && (quotes.map[casa] || quotes.map.oficial); return q ? q.venta : (data.lastRate || 0);
 }
 const fixToARS = (n, cur) => cur === "USD" ? n * fixUsdRate() : n;
+// Un fijo en dólares que te debitan en pesos: el último débito real dice cuánto te cuesta cada dólar (con impuestos)
+function fixRealRate(f){
+  if (f.currency !== "USD") return 0;
+  const last = data.expenses.filter(e => e.fixedId === f.id && e.currency === "ARS" && e.amount > 0).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const u = last && (fixAmountFor(f, last.fixedKey) || f.amount); return last && u ? last.amount / u : 0;
+}
 function fixedPendingARS(y, m){
-  // Lo que falta pagar de los fijos a mano o débito. Los que son en dólares se pasan a pesos con el dólar de hoy (o la última cotización)
+  // Lo que falta pagar de los fijos a mano o débito. Los de dólares: con lo que te costó el último débito (impuestos incluidos), o el dólar de hoy
   return round2(fixInstances(y, m).filter(i => i.f.how !== "card" && i.state !== "paid")
-    .reduce((s,i) => s + fixToARS(Math.max(0, (i.expected || 0) - i.paid), i.currency), 0));
+    .reduce((s,i) => { const left = Math.max(0, (i.expected || 0) - i.paid), r = fixRealRate(i.f); return s + (r ? left * Math.max(r, fixUsdRate()) : fixToARS(left, i.currency)); }, 0));
 }
 /* Resumen de los fijos de un período, todo en pesos (los dólares pasados al dólar de hoy).
    total = pagado + aPagar + enTarjeta, para que los números siempre cierren. */
