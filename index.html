@@ -2849,10 +2849,10 @@ body:has(.sheet.open) .cl-pill,body:has(.dlg-bg) .cl-pill{display:none}
     <div id="fixDiff" hidden>
       <div class="fx-hint" id="fixDiffTxt"></div>
       <div class="seg" role="group" aria-label="Qué pasó con el monto" style="margin-top:8px">
-        <button type="button" data-fixd="partial" aria-pressed="true">Pago parcial</button>
-        <button type="button" data-fixd="month" aria-pressed="false">Este mes vino así</button>
-        <button type="button" data-fixd="raise" aria-pressed="false">Cambió el precio</button>
+        <button type="button" data-fixd="month" aria-pressed="true">Vino otro monto</button>
+        <button type="button" data-fixd="partial" aria-pressed="false">Pago parcial</button>
       </div>
+      <p class="fx-hint" id="fixDiffHint" style="margin:6px 0 0"></p>
     </div>
   </div>
 
@@ -3366,7 +3366,7 @@ const LANG = (() => { try { const l = localStorage.getItem("receater.lang"); if 
   const ls2 = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "es"]);
   const first = ls2.find(x => /^(es|en)\b/i.test(x)); return first && /^en\b/i.test(first) ? "en" : first ? "es" : "en"; })();
 function setLang(l){ try { localStorage.setItem("receater.lang", l); } catch {} location.reload(); }
-const BUILD = "2026-12-01.1650";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
+const BUILD = "2026-12-03.2300";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
 (function paintChecks(){
   const run = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.includes("✓") && !(n.parentElement && (n.parentElement.classList.contains("ck") || /^(SCRIPT|STYLE|TEXTAREA|OPTION|TITLE)$/.test(n.parentElement.tagName))) ? 1 : 3 });
     const list = []; while (w.nextNode()) list.push(w.currentNode);
@@ -5554,7 +5554,7 @@ function updateFixField(){
   updateFixDiff();
 }
 function pickFixed(i){
-  fixSel = { fid: i.f.id, key: i.key }; fixDiffMode = "partial";
+  fixSel = { fid: i.f.id, key: i.key }; fixDiffMode = "month";
   const rem = i.expected ? round2(i.expected - i.paid) : 0;
   const pre = i.f.perSession && i.unit ? Math.min(i.unit, rem || i.unit) : rem;
   $("amount").value = pre ? String(pre).replace(".",",") : "";
@@ -5579,6 +5579,7 @@ function updateFixDiff(){
   $("fixDiffTxt").textContent = v < rem ? `${i.f.name} es ${money(i.expected, i.currency)} y estás poniendo menos. ¿Qué pasó?` : `${i.f.name} era ${money(i.expected, i.currency)} y estás poniendo más. ¿Qué pasó?`;
   document.querySelectorAll("[data-fixd]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.fixd === fixDiffMode)));
   document.querySelector('[data-fixd="partial"]').textContent = v < rem ? "Pago parcial" : "Pagué de más esta vez";
+  $("fixDiffHint").textContent = fixDiffMode === "month" ? `Queda pagado. Los próximos meses espero ${money(round2(v + i.paid - mine), i.currency)}.` : v < rem ? `Queda pendiente ${money(round2(rem - v), i.currency)}.` : "";
 }
 document.querySelectorAll("[data-fixd]").forEach(b => b.onclick = () => { fixDiffMode = b.dataset.fixd; updateFixDiff(); });
 $("amount").addEventListener("input", () => { if (fixSel) updateFixDiff(); });
@@ -7365,7 +7366,7 @@ function openSheet(exp){
   ["cpkAmount","cpkUsd","cpkUsdArs"].forEach(id => $(id).value = ""); $("cpkRate").value = "";
   $("catSearch").value = ""; catEditing = false; editingPay = null;
   $("tellInput").value = ""; $("tellMsg").textContent = "Podés dictarlo con el micrófono del teclado."; aiSetupLabel();
-  fixSel = exp && exp.fixedId ? { fid: exp.fixedId, key: exp.fixedKey } : null; fixDiffMode = "partial";
+  fixSel = exp && exp.fixedId ? { fid: exp.fixedId, key: exp.fixedKey } : null; fixDiffMode = "month";
   cpkHow = "ars"; cpkMode = "rate"; cpkAcc = null;
   jarUserPicked = false; catUserPicked = !!exp; $("catSug").hidden = true;
   $("typeTabs").hidden = !!exp;
@@ -7600,9 +7601,11 @@ $("sheet").addEventListener("submit", ev => {
         const newAmt = round2(fi.paid - (editing && editing.fixedId === fi.f.id ? eff(editing) : 0) + fields.amount);
         fi.f.history = (fi.f.history || []).filter(h => h.from !== fi.key); fi.f.history.push({ from: fi.key, amount: newAmt }); fi.f.amount = newAmt;
       }
+      // "Vino otro monto": queda pagado con eso y los meses que vienen se espera lo mismo (lo último que vino)
       if (fixDiffMode === "month" && !$("fixDiff").hidden){
         const newAmt = round2(fi.paid - (editing && editing.fixedId === fi.f.id ? eff(editing) : 0) + fields.amount);
-        (fi.f.monthAmounts ||= {})[fi.key] = newAmt;
+        if (fi.f.monthAmounts) delete fi.f.monthAmounts[fi.key];
+        fi.f.history = (fi.f.history || []).filter(h => h.from < fi.key); fi.f.history.push({ from: fi.key, amount: newAmt }); fi.f.amount = newAmt;
       }
     } else { fields.fixedId = null; fields.fixedKey = null; }
     if (fields.jarId) data.lastJar[currency] = fields.jarId;
@@ -8045,6 +8048,8 @@ function offerSetup(){
 /* Botón de ayuda (?) del header: volver a ver el recorrido o configurar la app */
 /* ===== Novedades (patch notes). REGLA: cada actualización suma una entrada arriba de todo (es + en). ===== */
 const NEWS = [
+  { v: "1.25", d: "2026-12-03", t: { es: "Fijos que varían", en: "Varying fixed costs" }, i: [
+    { es: "Si un fijo te vino con otro monto, al pagarlo ya viene marcado \"Vino otro monto\": queda pagado y los meses que vienen te espera ese monto. Si pagaste solo una parte, elegí \"Pago parcial\".", en: "If a fixed cost came to a different amount, \"It came to a different amount\" is preselected: it's marked paid and next months expect that amount. If you only paid part, pick \"Partial payment\"." } ] },
   { v: "1.24", d: "2026-12-01", t: { es: "Auditoría de cuentas", en: "Accounts audit" }, i: [
     { es: "Devolver plata que te prestaron ya no suma en \"Gastaste\".", en: "Paying back a loan no longer counts in \"You spent\"." },
     { es: "Si pagás la tarjeta antes de que venza, esas compras quedan pagadas ese día y no se cuentan otra vez.", en: "If you pay a card before it's due, those purchases count as paid that day and aren't counted twice." } ] },
@@ -12446,6 +12451,7 @@ Cambios de Claude	Changes from Claude
 Buscá ahora si Claude te dejó algo para aplicar.	Check now if Claude left something for you to apply.
 No hay cambios de Claude por ahora.	No changes from Claude right now.
 Claude te dejó un cambio	Claude left you a change
+Vino otro monto	It came to a different amount
 Tema	Theme
 Automático	Automatic
 Claro	Light
@@ -12713,6 +12719,8 @@ const I18N_EN_P = [
   [/^¿Cuánto te pasó (.+)\?$/, "How much did $1 send you?"],
   [/^¿Cuánto le pasaste a (.+)\?$/, "How much did you send $1?"],
   [/^Claude te dejó (\d+) cambios$/, "Claude left you $1 changes"],
+  [/^Queda pagado\. Los próximos meses espero (.+)\.$/, "Marked paid. Next months I'll expect $1."],
+  [/^Queda pendiente (.+)\.$/, "$1 still pending."],
   [/^Ver la cuenta con (.+)$/, "See balance with $1"],
   [/^Le vas a pagar a (.+)$/, "You'll pay $1"],
   [/^en cuotas, la primera (.+) el (.+)$/, "in installments, the first $1 on $2"],

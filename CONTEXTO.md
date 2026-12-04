@@ -515,3 +515,4 @@ Receater es una app web (PWA, un solo `index.html`) para anotar gastos, ingresos
 - monthExpenses excluye repaysId/viaSettle (devolver préstamos no es gasto). entries(): pago de tarjeta adelantado sin compras ese día que coincide (±2%) con el próximo resumen impago → esas compras pasan a la fecha del pago (x.early).
 - Ajustes: íconos (.hico) inyectados por JS en cada fila; grupo "Claude" arriba con #claudeBtn y badge. Aviso flotante #claudePill cuando hay propuestas. Buzón: marcador nuevo <<<RCT … RCT>>> (README v2; acepta RECEATER también) para que versiones viejas abiertas no lo vacíen; guarda las propuestas antes de vaciar el doc.
 - Buzón: acciones fijo_fin y agregar_fijo (README v3).
+- Pagar un fijo con otro monto: por defecto "Vino otro monto" (fixDiffMode month) = queda pagado y actualiza history desde ese mes. "Pago parcial" es la otra opción. Se sacó "Cambió el precio".
