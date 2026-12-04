@@ -3366,7 +3366,7 @@ const LANG = (() => { try { const l = localStorage.getItem("receater.lang"); if 
   const ls2 = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "es"]);
   const first = ls2.find(x => /^(es|en)\b/i.test(x)); return first && /^en\b/i.test(first) ? "en" : first ? "es" : "en"; })();
 function setLang(l){ try { localStorage.setItem("receater.lang", l); } catch {} location.reload(); }
-const BUILD = "2026-12-03.2330";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
+const BUILD = "2026-12-04.2015";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
 (function paintChecks(){
   const run = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.includes("✓") && !(n.parentElement && (n.parentElement.classList.contains("ck") || /^(SCRIPT|STYLE|TEXTAREA|OPTION|TITLE)$/.test(n.parentElement.tagName))) ? 1 : 3 });
     const list = []; while (w.nextNode()) list.push(w.currentNode);
@@ -11161,7 +11161,7 @@ const PRELOGIN_KEY = "receater.localAntesDeEntrar"; // copia de lo local antes d
    La app crea en tu Drive la carpeta "Receater/for-claude" con un README y un Google Doc "receater-inbox (Claude writes here)".
    Claude escribe propuestas ahí (con su conexión de Google Docs); la app las lee, te las muestra y solo aplica lo que aceptás.
    Después deja el resultado en "receater-claude-log.md" para que Claude vea qué se aplicó. */
-const CLAUDE_README_V = 5;
+const CLAUDE_README_V = 6;
 const CLAUDE_README = `# Receater ↔ Claude
 You are helping the person with **Receater**, their expense app. These files live in their Google Drive, folder "Receater/for-claude". The app keeps them up to date.
 
@@ -11189,6 +11189,7 @@ Every action has "tipo", "cambio" (short title in Spanish, shown to the person) 
 - {"tipo":"agregar_fijo","nombre":"Gimnasio","monto":73500,"moneda":"ARS","dia":5,"como":"manual" (you pay it) | "auto" (auto-debit) | "card","tarjeta":"card name if card","cuenta":"account name, optional","categoria":"category id or name","desde":"YYYY-MM"}
 - {"tipo":"comprar_dolares","usd":300,"tasa":1645,"cuenta":"Galicia","fecha":"YYYY-MM-DDTHH:MM","frascos":[{"frasco":"jar name (part of it is fine) or id","usd":150}, …]}
 - {"tipo":"transferencia","de":"Naranja X","a":"Galicia","monto":500000,"fecha":"…"}  (money moved between the person's own accounts)
+- {"tipo":"pagar_fijo","nombre":"Taller de Dibujo","mes":"YYYY-MM","fecha":"…","partes":[{"monto":130000,"medio":"cash","cuenta":"Efectivo"},{"monto":6000,"medio":"transfer","cuenta":"Mercado Pago"}]}  (marks a fixed cost paid, in one or more parts)
 - {"tipo":"agregar_cuenta","nombre":"Efectivo","tipo_cuenta":"efectivo","saldo":115000}  (a new account; "efectivo" = cash: expenses with medio "cash" come out of it)
 - {"tipo":"saldo_cuenta","cuenta":"Naranja X","saldo":1786203.5}  (what the account really has today)
 - {"tipo":"tasa_cuenta","cuenta":"Mercado Pago","tna":18.9}
@@ -11369,6 +11370,16 @@ function claudeApply(a){
       const de = accById(claudeAccount(a.de)), aa = accById(claudeAccount(a.a)); if (!de || !aa) throw "Faltan las cuentas.";
       const v = amt(a.monto), when = a.fecha || nowLocal();
       (data.accMoves ||= []).push({ id: nid(), from: de.id, to: aa.id, amount: v, date: when.slice(0, 10), at: Date.now() }); return "";
+    }
+    case "pagar_fijo": {
+      // Pago de un fijo (puede ir en varias partes, cada una de una cuenta o en efectivo)
+      const f = (data.fixed || []).find(x => x.id === a.id || x.name.toLowerCase() === String(a.nombre || "").toLowerCase() && !x.end); if (!f) throw `No encontré el fijo "${a.nombre || a.id}".`;
+      const key = a.mes || toLocalInput(new Date()).slice(0, 7), partes = a.partes && a.partes.length ? a.partes : [{ monto: a.monto, medio: a.medio, cuenta: a.cuenta }];
+      partes.forEach(p => { const medio = p.medio || (/efectivo|cash/i.test(p.cuenta || "") ? "cash" : "debit"), acc = p.cuenta ? claudeAccount(p.cuenta) : undefined;
+        data.expenses.push({ id: nid(), source: "claude", amount: amt(p.monto), currency: f.currency || "ARS", category: f.category, date: a.fecha || nowLocal(), note: f.name,
+          split: null, loan: false, repaysId: null, paidBy: null, method: medio, cardId: null, installments: 1, paidInstallments: 0, accountId: acc && acc !== "__none__" ? acc : null,
+          jarId: null, fixedId: f.id, fixedKey: key, at: Date.now() }); });
+      return "";
     }
     case "agregar_cuenta": {
       const pv = /efectivo|cash/i.test(a.tipo_cuenta || a.nombre) ? "cash" : (ACC_PROVS.find(p => p.id === a.tipo_cuenta || p.name.toLowerCase() === String(a.tipo_cuenta || a.nombre).toLowerCase()) || { id: "otro" }).id;

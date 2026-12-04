@@ -519,3 +519,4 @@ Receater es una app web (PWA, un solo `index.html`) para anotar gastos, ingresos
 - Buzón: acciones comprar_dolares (gasto "ahorro" por frasco con fx {usd, rate} y fxGroup) y transferencia (data.accMoves). README v4.
 - Buzón: acción agregar_cuenta (efectivo → prov "cash", tna 0, anchor con saldo). README v5.
 - fixedPendingARS: fijos en USD debitados en pesos usan el costo real del último débito (fixRealRate, con impuestos) si es mayor al dólar de hoy.
+- Buzón: pagar_fijo (en partes, cada una con medio/cuenta). README v6.
