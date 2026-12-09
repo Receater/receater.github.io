@@ -521,3 +521,4 @@ Receater es una app web (PWA, un solo `index.html`) para anotar gastos, ingresos
 - fixedPendingARS: fijos en USD debitados en pesos usan el costo real del último débito (fixRealRate, con impuestos) si es mayor al dólar de hoy.
 - Buzón: pagar_fijo (en partes, cada una con medio/cuenta). README v6.
 - Buzón: agregar_gasto acepta dividir_con (split.people). README v7.
+- Tickets: prompt pide cantidad, precio_unitario, total de línea, descuento y recargos; aiNorm reparte el descuento proporcional entre ítems y suma recargos como ítem.
