@@ -3366,7 +3366,7 @@ const LANG = (() => { try { const l = localStorage.getItem("receater.lang"); if 
   const ls2 = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "es"]);
   const first = ls2.find(x => /^(es|en)\b/i.test(x)); return first && /^en\b/i.test(first) ? "en" : first ? "es" : "en"; })();
 function setLang(l){ try { localStorage.setItem("receater.lang", l); } catch {} location.reload(); }
-const BUILD = "2026-12-09.1505";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
+const BUILD = "2026-12-09.1530";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
 (function paintChecks(){
   const run = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.includes("✓") && !(n.parentElement && (n.parentElement.classList.contains("ck") || /^(SCRIPT|STYLE|TEXTAREA|OPTION|TITLE)$/.test(n.parentElement.tagName))) ? 1 : 3 });
     const list = []; while (w.nextNode()) list.push(w.currentNode);
@@ -4298,7 +4298,7 @@ function applyPrivacy(){
   document.querySelectorAll("#privBtn, .priv-eye").forEach(b => { b.setAttribute("aria-pressed", String(privOn())); b.setAttribute("aria-label", privOn() ? "Mostrar mi plata" : "Ocultar mi plata"); b.querySelector("use").setAttribute("href", privOn() ? "#i-eye-off" : "#i-eye"); });
   if (!privOn()){ const sub = $("accOpenSub"); if (sub) sub.hidden = false; return; }
   // En las pizarras: con el ojito cerrado, las líneas con plata no se muestran, salvo las que elegiste en Ajustes
-  const KEEP_RE = { perday: /Te da para|por día|Último día|per day|Last day/, today: /^Hoy te (quedan|pasaste)|^Left for today|^Today you went over/, owed: /Te deben|Owed to you/, accounts: /En tus cuentas|In your accounts/, spent: /^Gastaste|^Gastos |^You spent/};
+  const KEEP_RE = { perday: /Te da para|por día|Último día|per day|Last day/, today: /^Hoy te (quedan|pasaste)|^Hoy gastaste|^Left for today|^Today you went over|^Today you spent/, owed: /Te deben|Owed to you/, accounts: /En tus cuentas|In your accounts/, spent: /^Gastaste|^Gastos |^You spent/};
   const ks = privKeepSet();
   { const sub = $("accOpenSub"); if (sub && !ks.has("accounts")) sub.hidden = true; }
   document.querySelectorAll(".recy-stage .mk").forEach(d => { MONEY_RE.lastIndex = 0; const t = d.textContent;
@@ -4483,19 +4483,17 @@ function render(){
       .reduce((s2,x) => s2 + (x.cardId && x.src && !x.src.virtual ? Math.max(0, x.amount - (x.src.split ? x.src.split.people.reduce((a, p) => a + (p.share || 0), 0) : 0)) : x.amount), 0);
     const cardLater = allEnts.filter(x => x.currency === "ARS" && x.cardId && dayOf(x).slice(0,10) === todayStr && !isFixedEnt(x) && !(x.src && (x.src.adjust || x.src.fixedId)) && dateOnly(x.date.slice(0,10)) >= untilD)
       .reduce((s2,x) => s2 + (x.src && !x.src.virtual ? Math.max(0, x.amount - (x.src.split ? x.src.split.people.reduce((a, p) => a + (p.share || 0), 0) : 0)) : x.amount), 0);
-    const perDay = days > 0 ? (freeD + spentToday) / days : 0;
+    // Simple: lo que tenés hoy en tus cuentas, menos lo que te falta pagar este mes, dividido los días que faltan para cobrar (hoy incluido).
+    // Lo que gastaste hoy ya salió de tus cuentas, así que ya está descontado. Lo que te deben no suma hasta que te lo paguen.
+    const perDay = days > 0 ? freeD / days : 0;
     if (perDay > 0){
       const tqI = boardReal ? teQuedaReal(viewYear, viewMonth) : null;
       const info = { inc: bIncA, spent: bSpentA, fix: fixScreen, repay: repayScreen, spentToday, days, until: untilD, perDay, cobro: !!cobro, tq: tqI };
       if (days <= 1){
         // Último día antes de cobrar: no hay "por día", es lo que te queda hoy (ya con lo que gastaste)
-        const leftToday = perDay - spentToday;
-        screen.push({ t: leftToday >= 0 ? `Último día antes de cobrar: hoy te quedan ${fmtARS.format(leftToday)}` : `Último día antes de cobrar: te pasaste por ${fmtARS.format(-leftToday)}`, info: () => explainPerDay(info) });
+        screen.push({ t: perDay >= 0 ? `Último día antes de cobrar: hoy te quedan ${fmtARS.format(perDay)}` : `Último día antes de cobrar: te pasaste por ${fmtARS.format(-perDay)}`, info: () => explainPerDay(info) });
       } else screen.push({ t: `Te da para ${fmtARS.format(perDay)} por día`, info: () => explainPerDay(info) });
-      if (days > 1){
-        const leftToday = perDay - spentToday;
-        screen.push(leftToday >= 0 ? `Hoy te quedan ${fmtARS.format(leftToday)}` : `Hoy te pasaste por ${fmtARS.format(-leftToday)}`);
-      }
+      if (days > 1 && spentToday > 0.5) screen.push(`Hoy gastaste ${fmtARS.format(spentToday)}`);
 
     }
   }
@@ -8067,6 +8065,8 @@ function offerSetup(){
 /* Botón de ayuda (?) del header: volver a ver el recorrido o configurar la app */
 /* ===== Novedades (patch notes). REGLA: cada actualización suma una entrada arriba de todo (es + en). ===== */
 const NEWS = [
+  { v: "1.27", d: "2026-12-09", t: { es: "Por día, simple", en: "Per day, simple" }, i: [
+    { es: "\"Te da para X por día\" es simple: lo que tenés en tus cuentas, menos lo que te falta pagar este mes, dividido los días que faltan para cobrar. Lo que te deben no suma hasta que te lo paguen.", en: "\"You can spend X per day\" is simple: what you have, minus what you still have to pay this month, divided by the days left until payday." } ] },
   { v: "1.26", d: "2026-12-09", t: { es: "Tickets mejor leídos", en: "Better receipt reading" }, i: [
     { es: "Recy tiene en cuenta la cantidad de cada producto, los descuentos del ticket y el costo de servicio o envío.", en: "Recy now takes into account product quantities, receipt discounts and service or delivery fees." } ] },
   { v: "1.25", d: "2026-12-03", t: { es: "Fijos que varían", en: "Varying fixed costs" }, i: [
@@ -10376,21 +10376,21 @@ function openFixJars(){
 /* Explica cómo se calcula "Te da para $X por día" (para que se vea que los fijos pendientes ya están descontados) */
 function explainPerDay(i){
   const row = (l, v, cls) => `<div class="pd-row${cls ? " " + cls : ""}"><span>${l}</span><b>${v}</b></div>`;
-  const rest = i.tq ? i.tq.left + i.spentToday : i.inc - i.spent - i.fix - i.repay + i.spentToday;
+  const rest = i.tq ? i.tq.left - i.repay : i.inc - i.spent - i.fix - i.repay;
   uiDialog({ msg: "", ok: "Entendido" });
   const all = document.querySelectorAll(".dlg"), box = all[all.length - 1];
   if (!box) return;
   const p = box.querySelector("p") || box.firstElementChild;
   const html = `<p><b>¿Cómo calculo lo que podés gastar por día?</b></p>
     <div class="pd-list">
-      ${i.tq ? row("Lo que tenés en tus cuentas" + (i.spentToday ? " (más lo de hoy)" : ""), f0ARS(i.tq.real + i.spentToday)) + (i.tq.card ? row("Menos la tarjeta que vence antes de cobrar", "− " + f0ARS(i.tq.card)) : "") :
-        row(i.cobro ? "Lo que entró desde que cobraste" : "Lo que cobraste este mes", f0ARS(i.inc)) + row("Menos lo que ya gastaste" + (i.spentToday ? " (sin contar hoy)" : ""), "− " + f0ARS(i.spent - i.spentToday))}
+      ${i.tq ? row("Lo que tenés en tus cuentas", f0ARS(i.tq.real)) + (i.tq.card ? row("Menos la tarjeta que vence antes de cobrar", "− " + f0ARS(i.tq.card)) : "") :
+        row(i.cobro ? "Lo que entró desde que cobraste" : "Lo que cobraste este mes", f0ARS(i.inc)) + row("Menos lo que ya gastaste", "− " + f0ARS(i.spentay))}
       ${i.fix ? row("Menos los fijos que todavía no pagaste", "− " + f0ARS(i.fix), "pd-fix") : ""}
       ${i.repay ? row("Menos lo que tenés que devolver", "− " + f0ARS(i.repay)) : ""}
       ${row("Te queda", f0ARS(rest), "pd-tot")}
-      ${row(`Dividido ${i.days} ${i.days === 1 ? "día" : "días"} (hasta el ${shortDate(i.until)})`, f0ARS(i.perDay) + " por día", "pd-tot")}
+      ${row(`Dividido ${i.days} ${i.days === 1 ? "día" : "días"} (de hoy a antes de cobrar)`, f0ARS(i.perDay) + " por día", "pd-tot")}
     </div>
-    <p class="fx-hint" style="margin:10px 0 0">${i.fix ? "Los fijos que te faltan pagar ya están apartados: podés gastar esto tranquilo sin tocar esa plata." : "No tenés fijos pendientes este mes."} El número de hoy no cambia mientras cargás gastos del día: lo que gastes hoy se descuenta en "Hoy te quedan".</p>`;
+    <p class="fx-hint" style="margin:10px 0 0">${i.fix ? "Los fijos que te faltan pagar ya están apartados: podés gastar esto tranquilo sin tocar esa plata." : "No tenés fijos pendientes este mes."} Lo que te deben no suma hasta que te lo paguen. Cada vez que gastás, baja lo que tenés y se recalcula.</p>`;
   if (p){ const wrap = document.createElement("div"); wrap.innerHTML = html; p.replaceWith(...wrap.childNodes); }
 }
 
@@ -12782,6 +12782,7 @@ const I18N_EN_P = [
   [/^Queda pagado\. Los próximos meses espero (.+)\.$/, "Marked paid. Next months I'll expect $1."],
   [/^Queda pendiente (.+)\.$/, "$1 still pending."],
   [/^Ver la cuenta con (.+)$/, "See balance with $1"],
+  [/^Hoy gastaste (.+)$/, "Today you spent $1"],
   [/^Le vas a pagar a (.+)$/, "You'll pay $1"],
   [/^en cuotas, la primera (.+) el (.+)$/, "in installments, the first $1 on $2"],
   [/^(.+): te pasaste del tope por (.+)$/, "$1: over the limit by $2"],
