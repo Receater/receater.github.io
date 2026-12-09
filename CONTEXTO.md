@@ -522,3 +522,4 @@ Receater es una app web (PWA, un solo `index.html`) para anotar gastos, ingresos
 - Buzón: pagar_fijo (en partes, cada una con medio/cuenta). README v6.
 - Buzón: agregar_gasto acepta dividir_con (split.people). README v7.
 - Tickets: prompt pide cantidad, precio_unitario, total de línea, descuento y recargos; aiNorm reparte el descuento proporcional entre ítems y suma recargos como ítem.
+- Buzón: agregar_gasto "ya_en_saldo" → at:1, así no se resta de un saldo ya informado (README v8).

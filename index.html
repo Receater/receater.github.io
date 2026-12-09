@@ -3366,7 +3366,7 @@ const LANG = (() => { try { const l = localStorage.getItem("receater.lang"); if 
   const ls2 = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "es"]);
   const first = ls2.find(x => /^(es|en)\b/i.test(x)); return first && /^en\b/i.test(first) ? "en" : first ? "es" : "en"; })();
 function setLang(l){ try { localStorage.setItem("receater.lang", l); } catch {} location.reload(); }
-const BUILD = "2026-12-09.1500";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
+const BUILD = "2026-12-09.1505";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
 (function paintChecks(){
   const run = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.includes("✓") && !(n.parentElement && (n.parentElement.classList.contains("ck") || /^(SCRIPT|STYLE|TEXTAREA|OPTION|TITLE)$/.test(n.parentElement.tagName))) ? 1 : 3 });
     const list = []; while (w.nextNode()) list.push(w.currentNode);
@@ -11176,7 +11176,7 @@ const PRELOGIN_KEY = "receater.localAntesDeEntrar"; // copia de lo local antes d
    La app crea en tu Drive la carpeta "Receater/for-claude" con un README y un Google Doc "receater-inbox (Claude writes here)".
    Claude escribe propuestas ahí (con su conexión de Google Docs); la app las lee, te las muestra y solo aplica lo que aceptás.
    Después deja el resultado en "receater-claude-log.md" para que Claude vea qué se aplicó. */
-const CLAUDE_README_V = 7;
+const CLAUDE_README_V = 8;
 const CLAUDE_README = `# Receater ↔ Claude
 You are helping the person with **Receater**, their expense app. These files live in their Google Drive, folder "Receater/for-claude". The app keeps them up to date.
 
@@ -11195,6 +11195,7 @@ Proposal JSON: {"receater":1,"id":"unique-id","texto":"short intro in Spanish fo
 Every action has "tipo", "cambio" (short title in Spanish, shown to the person) and "porque" (why). Types:
 - {"tipo":"saldar_persona","nombre":"Sil","monto":11400,"direccion":"le_di" (you paid them) | "me_dio" (they paid you),"cuenta":"account name" | "ninguna" (already paid long ago: doesn't move money),"nota":"optional","fecha":"YYYY-MM-DDTHH:MM optional"}
 - {"tipo":"agregar_gasto","monto":1234,"moneda":"ARS","categoria":"category id or name","fecha":"YYYY-MM-DDTHH:MM","nota":"…","medio":"debit"|"cash"|"transfer"|"card","cuenta":"account name (debit/transfer)","tarjeta":"card name (card)"}
+  agregar_gasto also takes "ya_en_saldo":true when the account balance the person gave you already includes it (so it isn't subtracted twice)
   agregar_gasto also takes "dividir_con":[{"nombre":"Tome","parte":14250 (optional, default equal split),"pagado":false}] when the person shared it
 - {"tipo":"agregar_ingreso","monto":1234,"moneda":"ARS","fecha":"…","nota":"…","cuenta":"account name"}
 - {"tipo":"editar_gasto","id":"expense id","actual":"its current note or amount, to double-check", …any of: "monto","nota","categoria","fecha","cuenta","medio","tarjeta"}
@@ -11337,7 +11338,7 @@ function claudeApply(a){
       const total = amt(a.monto), parts = (a.dividir_con || []).map(p => ({ name: p.nombre, share: p.parte != null ? amt(p.parte) : round2(total / ((a.dividir_con || []).length + 1)), paid: !!p.pagado }));
       parts.forEach(p => { try { rememberPerson(p.name); } catch {} });
       data.expenses.push({ id: nid(), source: "claude", amount: total, currency: a.moneda || "ARS", category: claudeCat(a.categoria), date: a.fecha || nowLocal(), note: a.nota || "",
-        split: parts.length ? { people: parts } : null, loan: false, repaysId: null, paidBy: null, method: medio, cardId, installments: 1, paidInstallments: 0, accountId: acc && acc !== "__none__" ? acc : null, items: [], at: Date.now() }); return "";
+        split: parts.length ? { people: parts } : null, loan: false, repaysId: null, paidBy: null, method: medio, cardId, installments: 1, paidInstallments: 0, accountId: acc && acc !== "__none__" ? acc : null, items: [], at: a.ya_en_saldo ? 1 : Date.now() }); return "";
     }
     case "agregar_ingreso": {
       const acc = claudeAccount(a.cuenta);
