@@ -524,3 +524,4 @@ Receater es una app web (PWA, un solo `index.html`) para anotar gastos, ingresos
 - Tickets: prompt pide cantidad, precio_unitario, total de línea, descuento y recargos; aiNorm reparte el descuento proporcional entre ítems y suma recargos como ítem.
 - Buzón: agregar_gasto "ya_en_saldo" → at:1, así no se resta de un saldo ya informado (README v8).
 - POR DÍA (definición de Tomas, no tocar): (cuentas − fijos por pagar − a devolver) / días que faltan para cobrar (hoy incluido). No se suma lo gastado hoy. Lo que te deben no cuenta. Línea "Hoy gastaste $X" informativa.
+- Vuelve "Hoy te quedan / te pasaste": (lo que tenías a la mañana ÷ días) − lo gastado hoy. "Te da para" sigue siendo el simple.
