@@ -11180,7 +11180,7 @@ const PRELOGIN_KEY = "receater.localAntesDeEntrar"; // copia de lo local antes d
    La app crea en tu Drive la carpeta "Receater/for-claude" con un README y un Google Doc "receater-inbox (Claude writes here)".
    Claude escribe propuestas ahí (con su conexión de Google Docs); la app las lee, te las muestra y solo aplica lo que aceptás.
    Después deja el resultado en "receater-claude-log.md" para que Claude vea qué se aplicó. */
-const CLAUDE_README_V = 8;
+const CLAUDE_README_V = 9;
 const CLAUDE_README = `# Receater ↔ Claude
 You are helping the person with **Receater**, their expense app. These files live in their Google Drive, folder "Receater/for-claude". The app keeps them up to date.
 
@@ -11212,6 +11212,7 @@ Every action has "tipo", "cambio" (short title in Spanish, shown to the person) 
 - {"tipo":"transferencia","de":"Naranja X","a":"Galicia","monto":500000,"fecha":"…"}  (money moved between the person's own accounts)
 - {"tipo":"pagar_fijo","nombre":"Taller de Dibujo","mes":"YYYY-MM","fecha":"…","partes":[{"monto":130000,"medio":"cash","cuenta":"Efectivo"},{"monto":6000,"medio":"transfer","cuenta":"Mercado Pago"}]}  (marks a fixed cost paid, in one or more parts)
 - {"tipo":"agregar_cuenta","nombre":"Efectivo","tipo_cuenta":"efectivo","saldo":115000}  (a new account; "efectivo" = cash: expenses with medio "cash" come out of it)
+- {"tipo":"frasco_saldo","frasco":"jar name (part is fine)","saldo":800,"meta":3800 (optional; null removes it),"nota":"…"}  (sets what a savings jar really has)
 - {"tipo":"saldo_cuenta","cuenta":"Naranja X","saldo":1786203.5}  (what the account really has today)
 - {"tipo":"tasa_cuenta","cuenta":"Mercado Pago","tna":18.9}
 - {"tipo":"cuenta_pago_persona","id":"settles[] id","cuenta":"account name" | "ninguna"}
@@ -11402,6 +11403,14 @@ function claudeApply(a){
         data.expenses.push({ id: nid(), source: "claude", amount: amt(p.monto), currency: f.currency || "ARS", category: f.category, date: a.fecha || nowLocal(), note: f.name,
           split: null, loan: false, repaysId: null, paidBy: null, method: medio, cardId: null, installments: 1, paidInstallments: 0, accountId: acc && acc !== "__none__" ? acc : null,
           jarId: null, fixedId: f.id, fixedKey: key, at: Date.now() }); });
+      return "";
+    }
+    case "frasco_saldo": {
+      // Dejar un frasco con lo que de verdad tiene (ajuste); opcional: cambiar la meta
+      const j = (data.jars || []).find(x => x.id === a.frasco || x.name.toLowerCase().includes(String(a.frasco).toLowerCase())); if (!j) throw `No encontré el frasco "${a.frasco}".`;
+      if (a.saldo != null){ const v = round2(parseFloat(String(a.saldo).replace(",", "."))); if (!(v >= 0)) throw "El saldo no es válido.";
+        const diff = round2(v - jarBalance(j)); if (Math.abs(diff) > 0.004) data.jarMoves.push({ id: nid(), jarId: j.id, date: toLocalInput(new Date()), amount: diff, kind: "adjust", note: a.nota || "" }); }
+      if (a.meta !== undefined) j.goal = a.meta == null ? null : amt(a.meta);
       return "";
     }
     case "agregar_cuenta": {

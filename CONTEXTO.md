@@ -525,3 +525,4 @@ Receater es una app web (PWA, un solo `index.html`) para anotar gastos, ingresos
 - Buzón: agregar_gasto "ya_en_saldo" → at:1, así no se resta de un saldo ya informado (README v8).
 - POR DÍA (definición de Tomas, no tocar): (cuentas − fijos por pagar − a devolver) / días que faltan para cobrar (hoy incluido). No se suma lo gastado hoy. Lo que te deben no cuenta. Línea "Hoy gastaste $X" informativa.
 - Vuelve "Hoy te quedan / te pasaste": (lo que tenías a la mañana ÷ días) − lo gastado hoy. "Te da para" sigue siendo el simple.
+- Buzón: frasco_saldo (ajuste del frasco a un saldo real, meta opcional). README v9.
