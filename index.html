@@ -3366,7 +3366,7 @@ const LANG = (() => { try { const l = localStorage.getItem("receater.lang"); if 
   const ls2 = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "es"]);
   const first = ls2.find(x => /^(es|en)\b/i.test(x)); return first && /^en\b/i.test(first) ? "en" : first ? "es" : "en"; })();
 function setLang(l){ try { localStorage.setItem("receater.lang", l); } catch {} location.reload(); }
-const BUILD = "2026-12-16.1410";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
+const BUILD = "2026-12-19.2045";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
 (function paintChecks(){
   const run = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.includes("✓") && !(n.parentElement && (n.parentElement.classList.contains("ck") || /^(SCRIPT|STYLE|TEXTAREA|OPTION|TITLE)$/.test(n.parentElement.tagName))) ? 1 : 3 });
     const list = []; while (w.nextNode()) list.push(w.currentNode);
@@ -8069,6 +8069,8 @@ function offerSetup(){
 /* Botón de ayuda (?) del header: volver a ver el recorrido o configurar la app */
 /* ===== Novedades (patch notes). REGLA: cada actualización suma una entrada arriba de todo (es + en). ===== */
 const NEWS = [
+  { v: "1.28", d: "2026-12-19", t: { es: "Gift cards", en: "Gift cards" }, i: [
+    { es: "Una gift card o tarjeta prepaga puede ser una cuenta más: ves cuánto usaste de cuánto tenía.", en: "A gift or prepaid card can be an account: you see how much you used out of its total." } ] },
   { v: "1.27", d: "2026-12-09", t: { es: "Por día, simple", en: "Per day, simple" }, i: [
     { es: "\"Te da para X por día\" es simple: lo que tenés en tus cuentas, menos lo que te falta pagar este mes, dividido los días que faltan para cobrar. Lo que te deben no suma hasta que te lo paguen.", en: "\"You can spend X per day\" is simple: what you have, minus what you still have to pay this month, divided by the days left until payday." } ] },
   { v: "1.26", d: "2026-12-09", t: { es: "Tickets mejor leídos", en: "Better receipt reading" }, i: [
@@ -10189,6 +10191,8 @@ function renderAccounts(){
       row.querySelector("b").textContent = f0ARS(st.bal);
       row.querySelector(".y-val small").textContent = st.perDay ? `+ ${fmtARS.format(st.perDay)} por día\n${f0ARS(st.month)} este mes` : "";
       if (st.bal < 0) row.querySelector(".y-val small").classList.add("neg");
+      // Gift card o tarjeta prepaga con un monto de entrada: cuánto usaste de cuánto
+      if (a.total > 0) row.querySelector(".y-main small").textContent = `Usaste ${f0ARS(Math.max(0, a.total - st.bal))} de ${f0ARS(a.total)}`;
     } else { unknown++; row.querySelector("b").textContent = "¿?"; row.querySelector(".y-val small").textContent = "Decime cuánto hay"; }
     row.onclick = () => openAccount(a);
     box.append(row);
@@ -11180,7 +11184,7 @@ const PRELOGIN_KEY = "receater.localAntesDeEntrar"; // copia de lo local antes d
    La app crea en tu Drive la carpeta "Receater/for-claude" con un README y un Google Doc "receater-inbox (Claude writes here)".
    Claude escribe propuestas ahí (con su conexión de Google Docs); la app las lee, te las muestra y solo aplica lo que aceptás.
    Después deja el resultado en "receater-claude-log.md" para que Claude vea qué se aplicó. */
-const CLAUDE_README_V = 10;
+const CLAUDE_README_V = 11;
 const CLAUDE_README = `# Receater ↔ Claude
 You are helping the person with **Receater**, their expense app. These files live in their Google Drive, folder "Receater/for-claude". The app keeps them up to date.
 
@@ -11211,7 +11215,7 @@ Every action has "tipo", "cambio" (short title in Spanish, shown to the person) 
 - {"tipo":"comprar_dolares","usd":300,"tasa":1645,"cuenta":"Galicia","fecha":"YYYY-MM-DDTHH:MM","frascos":[{"frasco":"jar name (part of it is fine) or id","usd":150}, …]}
 - {"tipo":"transferencia","de":"Naranja X","a":"Galicia","monto":500000,"fecha":"…"}  (money moved between the person's own accounts)
 - {"tipo":"pagar_fijo","nombre":"Taller de Dibujo","mes":"YYYY-MM","fecha":"…","partes":[{"monto":130000,"medio":"cash","cuenta":"Efectivo"},{"monto":6000,"medio":"transfer","cuenta":"Mercado Pago"}]}  (marks a fixed cost paid, in one or more parts; add "ya_en_saldo":true if the balances the person gave already include it)
-- {"tipo":"agregar_cuenta","nombre":"Efectivo","tipo_cuenta":"efectivo","saldo":115000}  (a new account; "efectivo" = cash: expenses with medio "cash" come out of it)
+- {"tipo":"agregar_cuenta","nombre":"Efectivo","tipo_cuenta":"efectivo","saldo":115000}  (a new account; "efectivo" = cash: expenses with medio "cash" come out of it; add "total":850000 for a gift/prepaid card so the app shows "used X of Y")
 - {"tipo":"frasco_saldo","frasco":"jar name (part is fine)","saldo":800,"meta":3800 (optional; null removes it),"nota":"…"}  (sets what a savings jar really has)
 - {"tipo":"saldo_cuenta","cuenta":"Naranja X","saldo":1786203.5}  (what the account really has today)
 - {"tipo":"tasa_cuenta","cuenta":"Mercado Pago","tna":18.9}
@@ -11418,7 +11422,7 @@ function claudeApply(a){
       if (pv === "cash" && cashAcc()) throw "Ya tenés una cuenta de efectivo.";
       if ((data.accounts || []).some(x => x.name.toLowerCase() === String(a.nombre).toLowerCase())) throw `Ya tenés una cuenta "${a.nombre}".`;
       const p = accProv(pv), v = a.saldo != null ? round2(parseFloat(String(a.saldo).replace(",", "."))) : null;
-      data.accounts.push({ id: nid(), prov: pv, name: a.nombre || p.name, color: p.color, main: false, tna: pv === "cash" ? 0 : null, anchor: v != null && isFinite(v) ? { amount: v, date: toLocalInput(new Date()), at: Date.now() } : null });
+      data.accounts.push({ id: nid(), prov: pv, name: a.nombre || p.name, color: p.color, main: false, tna: pv === "cash" || a.total ? 0 : null, ...(a.total ? { total: amt(a.total) } : {}), anchor: v != null && isFinite(v) ? { amount: v, date: toLocalInput(new Date()), at: Date.now() - 1000 } : null });
       return "";
     }
     case "saldo_cuenta": {
@@ -12796,6 +12800,7 @@ const I18N_EN_P = [
   [/^Queda pendiente (.+)\.$/, "$1 still pending."],
   [/^Ver la cuenta con (.+)$/, "See balance with $1"],
   [/^Hoy gastaste (.+)$/, "Today you spent $1"],
+  [/^Usaste (.+) de (.+)$/, "Used $1 of $2"],
   [/^Le vas a pagar a (.+)$/, "You'll pay $1"],
   [/^en cuotas, la primera (.+) el (.+)$/, "in installments, the first $1 on $2"],
   [/^(.+): te pasaste del tope por (.+)$/, "$1: over the limit by $2"],
