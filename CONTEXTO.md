@@ -528,3 +528,4 @@ Receater es una app web (PWA, un solo `index.html`) para anotar gastos, ingresos
 - Buzón: frasco_saldo (ajuste del frasco a un saldo real, meta opcional). README v9.
 - Cuentas con `total` (gift card/prepaga): la fila muestra "Usaste $X de $Y". Buzón agregar_cuenta acepta "total". README v11.
 - data.reserveUSD {ars}: "Apartado para dólares", se resta de Te queda; comprar_dolares lo consume. Cuentas con a.apart (gift card) no suman en accTotal; la pizarra muestra "X: te quedan $Y". Buzón: apartar_dolares, cuenta_aparte (README v12).
+- Buzón agregar_gasto acepta "cuotas" (README v13).
