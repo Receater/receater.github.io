@@ -3366,7 +3366,7 @@ const LANG = (() => { try { const l = localStorage.getItem("receater.lang"); if 
   const ls2 = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "es"]);
   const first = ls2.find(x => /^(es|en)\b/i.test(x)); return first && /^en\b/i.test(first) ? "en" : first ? "es" : "en"; })();
 function setLang(l){ try { localStorage.setItem("receater.lang", l); } catch {} location.reload(); }
-const BUILD = "2026-12-21.1612";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
+const BUILD = "2026-12-22.1455";/* Pinta de verde cada ✓ que aparezca en la app (en textos armados con textContent también) */
 (function paintChecks(){
   const run = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.includes("✓") && !(n.parentElement && (n.parentElement.classList.contains("ck") || /^(SCRIPT|STYLE|TEXTAREA|OPTION|TITLE)$/.test(n.parentElement.tagName))) ? 1 : 3 });
     const list = []; while (w.nextNode()) list.push(w.currentNode);
@@ -4483,7 +4483,7 @@ function render(){
     // Lo de hoy es lo que compraste hoy: con tarjeta cuenta el día de la compra (no el día que pagás el resumen), y los fijos y pagos de tarjeta no son gasto del día
     const dayOf = x => x.cardId ? (x.src && x.src.date && !x.src.virtual && !x.payId && !x.stmtKey && !x.estc && !(x.cuota > 1) ? x.src.date : "") : x.date;
     // con tarjeta: si se paga después de este período, no sale de la plata de este mes (no cuenta para el "por día")
-    const spentToday = allEnts.filter(x => x.currency === "ARS" && dayOf(x).slice(0,10) === todayStr && !isFixedEnt(x) && !(x.src && (x.src.adjust || x.src.fixedId || x.src.repaysId || x.src.viaSettle || x.src.paidBy || x.src.loan)) && (!cobro || new Date(dayOf(x)) >= new Date(cobro.date)) && !(x.cardId && dateOnly(x.date.slice(0,10)) >= untilD))
+    const spentToday = allEnts.filter(x => x.currency === "ARS" && dayOf(x).slice(0,10) === todayStr && !isFixedEnt(x) && !(x.src && (x.src.adjust || x.src.jarId || x.src.category === "ahorro" || x.src.note === "Ajuste de saldo" || x.src.fixedId || x.src.repaysId || x.src.viaSettle || x.src.paidBy || x.src.loan)) && (!cobro || new Date(dayOf(x)) >= new Date(cobro.date)) && !(x.cardId && dateOnly(x.date.slice(0,10)) >= untilD))
       .reduce((s2,x) => s2 + (x.cardId && x.src && !x.src.virtual ? Math.max(0, x.amount - (x.src.split ? x.src.split.people.reduce((a, p) => a + (p.share || 0), 0) : 0)) : x.amount), 0);
     const cardLater = allEnts.filter(x => x.currency === "ARS" && x.cardId && dayOf(x).slice(0,10) === todayStr && !isFixedEnt(x) && !(x.src && (x.src.adjust || x.src.fixedId)) && dateOnly(x.date.slice(0,10)) >= untilD)
       .reduce((s2,x) => s2 + (x.src && !x.src.virtual ? Math.max(0, x.amount - (x.src.split ? x.src.split.people.reduce((a, p) => a + (p.share || 0), 0) : 0)) : x.amount), 0);
@@ -8076,6 +8076,8 @@ function offerSetup(){
 /* Botón de ayuda (?) del header: volver a ver el recorrido o configurar la app */
 /* ===== Novedades (patch notes). REGLA: cada actualización suma una entrada arriba de todo (es + en). ===== */
 const NEWS = [
+  { v: "1.30", d: "2026-12-22", t: { es: "Ahorrar no es gastar", en: "Saving isn't spending" }, i: [
+    { es: "Comprar dólares para tus frascos ya no cuenta en \"Hoy te pasaste\".", en: "Buying dollars for your jars no longer counts in today's spending." } ] },
   { v: "1.29", d: "2026-12-19", t: { es: "Apartar para dólares", en: "Set aside for dollars" }, i: [
     { es: "Podés apartar plata para comprar dólares: no cuenta para lo que podés gastar. Y una gift card puede quedar aparte: lo que pagás con ella te ahorra plata del sueldo.", en: "You can set money aside to buy dollars, and keep a gift card apart from your daily budget." } ] },
   { v: "1.28", d: "2026-12-19", t: { es: "Gift cards", en: "Gift cards" }, i: [
